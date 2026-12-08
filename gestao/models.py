@@ -99,3 +99,14 @@ class CodigoRecuperacaoSenha(models.Model):
 
     def __str__(self):
         return f"Recuperação de senha de {self.usuario_id} ({self.canal})"
+
+
+class AnexoSolicitacao(models.Model):
+    solicitacao = models.ForeignKey(Solicitacao, on_delete=models.CASCADE, related_name="anexos")
+    arquivo = models.FileField(upload_to="solicitacoes/comprovantes/%Y/%m/")
+    nome_original = models.CharField(max_length=255)
+    enviado_em = models.DateTimeField(default=timezone.now)
+    enviado_por = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)
+
+    def __str__(self):
+        return f"Anexo {self.nome_original} - {self.solicitacao.protocolo}"
