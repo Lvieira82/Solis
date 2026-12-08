@@ -37,10 +37,10 @@ class Migration(migrations.Migration):
             name="pelotao",
             field=models.CharField(default="00", max_length=2),
         ),
-        migrations.RunPython(converter_protocolos, migrations.RunPython.noop),
         migrations.AlterField(
             model_name="solicitacao",
             name="protocolo",
             field=models.CharField(editable=False, max_length=40, unique=True),
         ),
+        migrations.RunPython(converter_protocolos, migrations.RunPython.noop),
     ]
