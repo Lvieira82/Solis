@@ -548,15 +548,35 @@ def _salvar_usuario(request, usuario=None):
                     "SOLIS – 95ª CIPM"
                 )
                 try:
-                    send_mail(assunto, corpo, None, [usuario.email], fail_silently=False)
-                    messages.success(
-                        request,
-                        f"Cadastro realizado. O acesso será feito pela matrícula {matricula}; enviamos o link para criação da senha.",
+                    resultado_email = enviar_email_transacional(
+                        usuario.email,
+                        assunto,
+                        corpo,
                     )
+                    if resultado_email.get("ok"):
+                        messages.success(
+                            request,
+                            f"Cadastro realizado. A matrícula {matricula} será o login. A Brevo aceitou o envio do convite para {usuario.email}.",
+                        )
+                    else:
+                        logger.error(
+                            "Convite SOLIS não enviado para matrícula %s. Motivo: %s; HTTP: %s",
+                            matricula,
+                            resultado_email.get("reason", "unknown"),
+                            resultado_email.get("status", "n/a"),
+                        )
+                        messages.warning(
+                            request,
+                            "Cadastro realizado, mas o convite NÃO foi enviado. Verifique BREVO_API_KEY e BREVO_SENDER_EMAIL no Render e depois reenvie o convite.",
+                        )
                 except Exception:
+                    logger.exception(
+                        "Erro inesperado ao enviar convite de ativação para matrícula %s",
+                        matricula,
+                    )
                     messages.warning(
                         request,
-                        "Usuário cadastrado, mas não foi possível enviar o e-mail. Verifique a configuração SMTP do Render.",
+                        "Cadastro realizado, mas ocorreu uma falha no envio do convite. O acesso ainda não foi ativado.",
                     )
             else:
                 messages.success(request, "Dados do policial atualizados. O login agora utiliza a matrícula informada.")
