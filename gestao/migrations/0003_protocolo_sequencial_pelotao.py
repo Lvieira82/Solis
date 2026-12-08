@@ -28,6 +28,7 @@ def converter_protocolos(apps, schema_editor):
 class Migration(migrations.Migration):
     dependencies = [
         ("gestao", "0002_codigorecuperacaosenha"),
+        ("gestao", "0002_tipo_solicitacao_dinamico"),
     ]
 
     operations = [
