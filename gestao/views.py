@@ -335,6 +335,7 @@ def pdf_solicitacao(request, pk):
         from io import BytesIO
         from xml.sax.saxutils import escape
         from reportlab.lib.enums import TA_CENTER, TA_JUSTIFY
+        from reportlab.lib import colors
         from reportlab.lib.pagesizes import A4
         from reportlab.lib.styles import getSampleStyleSheet, ParagraphStyle
         from reportlab.lib.units import mm
@@ -362,7 +363,7 @@ def pdf_solicitacao(request, pk):
         Paragraph("COMANDO DE POLICIAMENTO DA REGIÃO LITORAL NORTE", styles["SOLISSub"]),
         Paragraph("95ª CIPM / CATU", styles["SOLISSub"]),
         Spacer(1, 12),
-        HRFlowable(width="100%", thickness=1, color="#907c64"),
+        HRFlowable(width="100%", thickness=1, color=colors.HexColor("#907c64")),
         Spacer(1, 16),
         Paragraph(f"PROTOCOLO: {escape(protocolo)}", styles["SOLISProtocolo"]),
         Paragraph(f"<b>DE:</b> {escape(nome)}", styles["Normal"]),
@@ -381,6 +382,9 @@ def pdf_solicitacao(request, pk):
         Paragraph("____________________________________<br/>Assinatura eletrônica pendente de integração", styles["Normal"]),
         Spacer(1, 20),
         Paragraph(f"<b>Situação:</b> {escape(obj.get_etapa_display())}", styles["Normal"]),
+        Spacer(1, 10),
+        Paragraph("<b>Comprovantes anexados:</b>", styles["Normal"]),
+        Paragraph(escape(", ".join(a.nome_original for a in obj.anexos.all()) or "Nenhum documento anexado."), styles["Normal"]),
     ]
     try:
         doc.build(story)
