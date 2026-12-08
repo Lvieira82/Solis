@@ -17,7 +17,7 @@
 <div class="user-level"><h2>Nível de acesso *</h2><p class="muted">O nível define as funcionalidades disponíveis para a conta.</p>
 <select class="field" name="nivel" required>{% for valor, rotulo in niveis %}<option value="{{ valor }}" {% if nivel_atual == valor %}selected{% endif %}>{{ rotulo }}</option>{% endfor %}</select>
 </div>
-<div class="user-level"><h2>Senha {% if not editando %}*{% else %}(opcional para manter a atual){% endif %}</h2><input class="field" type="password" name="senha" {% if not editando %}required{% endif %} minlength="8" autocomplete="new-password" placeholder="{% if editando %}Deixe em branco para não alterar{% else %}Mínimo de 8 caracteres{% endif %}"></div>
+<div class="user-level"><h2>Definição de senha</h2><p class="muted">{% if editando %}A senha atual será mantida. Para alterá-la, utilize o procedimento de recuperação de senha.{% else %}Após salvar o cadastro, o policial receberá no e-mail informado um link individual e temporário para criar sua própria senha.{% endif %} Por segurança, o SOLIS nunca envia senhas em texto pelo e-mail.</p></div>
 <div class="form-actions"><a class="btn secondary" href="{% url 'admin_cadastros' %}">Cancelar</a><button class="btn primary" type="submit">Salvar usuário</button></div>
 </form>
 {% endblock %}
