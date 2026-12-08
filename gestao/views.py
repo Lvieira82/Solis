@@ -679,7 +679,8 @@ def admin_cadastros(request):
         item.nivel_solis = _usuario_nivel(item)
         item.matricula_solis = getattr(getattr(item, "policial", None), "matricula", "—")
         item.pelotao_solis = getattr(getattr(item, "policial", None), "pelotao", "—")
-        item.posto_solis = getattr(getattr(item, "policial", None), "posto_graduacao", "—")\n        item.aguardando_ativacao = not item.has_usable_password()
+        item.posto_solis = getattr(getattr(item, "policial", None), "posto_graduacao", "—")
+        item.aguardando_ativacao = not item.has_usable_password()
     return render(request, "gestao/admin_cadastros.html", {
         "usuarios": usuarios,
         "tipos": TipoSolicitacao.objects.all(),
