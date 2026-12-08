@@ -1,0 +1,76 @@
+{% load static %}
+<!doctype html>
+<html lang="pt-br">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#603729">
+  <title>SOLIS | 95ª CIPM</title>
+  <link rel="stylesheet" href="{% static 'gestao/css/login.css' %}">
+</head>
+<body class="login-page">
+  <div class="photo-collage" aria-hidden="true">
+    <div class="photo-panel panel-1"><img src="{% static 'logos/companhia_03.jpeg' %}" alt=""></div>
+    <div class="photo-panel panel-2"><img src="{% static 'logos/companhia_02.jpeg' %}" alt=""></div>
+    <div class="photo-panel panel-3"><img src="{% static 'logos/companhia_04.jpeg' %}" alt=""></div>
+    <div class="photo-panel panel-4"><img src="{% static 'logos/companhia_05.jpeg' %}" alt=""></div>
+    <div class="photo-panel panel-5"><img src="{% static 'logos/companhia_06.jpeg' %}" alt=""></div>
+    <div class="photo-panel panel-6"><img src="{% static 'logos/companhia_07.jpeg' %}" alt=""></div>
+    <div class="photo-panel panel-7"><img src="{% static 'logos/companhia_08.jpeg' %}" alt=""></div>
+    <div class="photo-panel panel-8"><img src="{% static 'logos/companhia_09.jpeg' %}" alt=""></div>
+    <div class="photo-panel panel-9"><img src="{% static 'logos/companhia_01.jpeg' %}" alt=""></div>
+  </div>
+  <div class="photo-shade" aria-hidden="true"></div>
+
+  <main class="login-shell">
+    <section class="login-card" aria-labelledby="login-title">
+      <div class="system-brand"><span class="brand-line"></span><h1 id="login-title">SOLIS</h1><span class="brand-line"></span></div>
+      <p class="system-description">SISTEMA ONLINE DE SOLICITAÇÕES<br>E GESTÃO ADMINISTRATIVA</p>
+      <div class="unit-emblem">
+        <img src="{% static 'logos/brasao_95cipm.webp' %}" alt="Brasão oficial da 95ª CIPM">
+      </div>
+      <div class="unit-caption">95ª CIPM · CATU</div>
+
+      {% if messages %}
+      <div class="login-messages">
+        {% for message in messages %}<p class="message {{ message.tags }}">{{ message }}</p>{% endfor %}
+      </div>
+      {% endif %}
+
+      <form method="post" action="{% url 'login' %}" class="login-form">
+        {% csrf_token %}
+        <label class="sr-only" for="matricula">Matrícula</label>
+        <div class="input-wrap"><span class="input-icon" aria-hidden="true">♙</span>
+          <input id="matricula" name="matricula" type="text" placeholder="Matrícula" autocomplete="username" inputmode="numeric" required autofocus>
+        </div>
+        <label class="sr-only" for="password">Senha</label>
+        <div class="input-wrap"><span class="input-icon lock" aria-hidden="true">▣</span>
+          <input id="password" name="password" type="password" placeholder="Senha" autocomplete="current-password" required>
+          <button class="password-toggle" type="button" aria-label="Mostrar senha" aria-pressed="false" id="toggle-password">◉</button>
+        </div>
+        <button class="login-button" type="submit"><span aria-hidden="true">↪</span> Entrar</button>
+      </form>
+      <div class="forgot-password"><a href="{% url 'password_reset' %}">Esqueci minha senha</a></div>
+      <p class="restricted"><span aria-hidden="true">◇</span> Acesso restrito aos militares da 95ª CIPM.</p>
+    </section>
+
+    <footer class="login-footer">
+      <div class="footer-logos">
+        <img src="{% static 'logos/brasao_95cipm.webp' %}" alt="95ª CIPM">
+        <div class="footer-divider"></div><span class="bahia-mark">BAHIA</span>
+      </div>
+      <p>PMBA, UMA FORÇA A SERVIÇO DO CIDADÃO!</p>
+    </footer>
+  </main>
+  <script>
+    const toggle = document.getElementById("toggle-password");
+    const password = document.getElementById("password");
+    toggle.addEventListener("click", () => {
+      const showing = password.type === "text";
+      password.type = showing ? "password" : "text";
+      toggle.setAttribute("aria-pressed", String(!showing));
+      toggle.setAttribute("aria-label", showing ? "Mostrar senha" : "Ocultar senha");
+    });
+  </script>
+</body>
+</html>

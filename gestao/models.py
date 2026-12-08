@@ -1,0 +1,81 @@
+import uuid
+from django.conf import settings
+from django.db import models
+from django.utils import timezone
+
+TIPOS_SOLICITACAO = [
+    ("viagem", "Autorização para viajar"),
+    ("outra_unidade", "Autorização para tirar serviço em outra unidade"),
+    ("apreensao", "Dispensa por apreensão"),
+    ("folga", "Folga"),
+    ("licenca_premio", "Licença-prêmio"),
+    ("outras", "Outras"),
+]
+TIPOS_ABONO = [("ordinario", "Abono de serviço ordinário"), ("extraordinario", "Abono de serviço extraordinário")]
+ETAPAS = [
+    ("spo", "Aguardando parecer da SPO"),
+    ("subcomandante", "Aguardando parecer do Subcomandante"),
+    ("comandante", "Aguardando decisão do Comandante"),
+    ("concluida", "Concluída"),
+    ("indeferida", "Indeferida"),
+]
+
+class Policial(models.Model):
+    user = models.OneToOneField(settings.AUTH_USER_MODEL, on_delete=models.CASCADE)
+    matricula = models.CharField(max_length=30, unique=True)
+    posto_graduacao = models.CharField(max_length=80, blank=True)
+    unidade = models.CharField(max_length=120, default="95ª CIPM")
+    telefone = models.CharField(max_length=30, blank=True)
+    def __str__(self):
+        return f"{self.user.get_full_name()} ({self.matricula})"
+
+class Solicitacao(models.Model):
+    protocolo = models.UUIDField(default=uuid.uuid4, editable=False, unique=True)
+    solicitante = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)
+    tipo = models.CharField(max_length=30, choices=TIPOS_SOLICITACAO)
+    descricao = models.TextField()
+    data_criacao = models.DateTimeField(default=timezone.now)
+    etapa = models.CharField(max_length=20, choices=ETAPAS, default="spo")
+    parecer_spo = models.TextField(blank=True)
+    parecer_subcomandante = models.TextField(blank=True)
+    decisao_comandante = models.TextField(blank=True)
+    def __str__(self):
+        return f"{self.get_tipo_display()} - {self.protocolo}"
+
+class Abono(models.Model):
+    protocolo = models.UUIDField(default=uuid.uuid4, editable=False, unique=True)
+    tipo = models.CharField(max_length=20, choices=TIPOS_ABONO)
+    solicitante = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="abonos_criados")
+    email_solicitado = models.EmailField()
+    nome_solicitado = models.CharField(max_length=160)
+    matricula_solicitado = models.CharField(max_length=30)
+    dados_servico = models.TextField()
+    token_aceite = models.UUIDField(default=uuid.uuid4, editable=False, unique=True)
+    aceito_em = models.DateTimeField(null=True, blank=True)
+    aceito_por = models.EmailField(blank=True)
+    status = models.CharField(max_length=30, default="aguardando_aceite")
+    data_criacao = models.DateTimeField(default=timezone.now)
+    def __str__(self):
+        return f"Abono {self.protocolo}"
+
+class RegistroAuditoria(models.Model):
+    usuario = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL)
+    acao = models.CharField(max_length=120)
+    objeto = models.CharField(max_length=120)
+    data_hora = models.DateTimeField(default=timezone.now)
+    detalhes = models.TextField(blank=True)
+
+
+class TipoSolicitacao(models.Model):
+    nome = models.CharField(max_length=120, unique=True)
+    descricao = models.TextField(blank=True)
+    ativo = models.BooleanField(default=True)
+    criado_em = models.DateTimeField(default=timezone.now)
+
+    class Meta:
+        ordering = ["nome"]
+        verbose_name = "Tipo de solicitação"
+        verbose_name_plural = "Tipos de solicitação"
+
+    def __str__(self):
+        return self.nome

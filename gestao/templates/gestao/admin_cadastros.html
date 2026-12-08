@@ -1,0 +1,17 @@
+{% extends 'gestao/base.html' %}{% block content %}
+<a class="back" href="{% url 'dashboard' %}">← Voltar ao painel</a>
+<div class="page-heading"><div class="eyebrow">ÁREA RESTRITA</div><h1>Administração do sistema</h1><p class="muted">Cadastre novas modalidades de solicitação e gerencie usuários e protocolos.</p></div>
+<div class="section-head"><h2>Tipos de solicitação</h2><a href="{% url 'cadastrar_tipo_solicitacao' %}">＋ Cadastrar nova solicitação</a></div>
+<div class="table-wrap"><table><thead><tr><th>Nome</th><th>Descrição</th><th>Status</th><th>Ação</th></tr></thead><tbody>
+{% for t in tipos %}<tr><td>{{ t.nome }}</td><td>{{ t.descricao|default:"—" }}</td><td>{% if t.ativo %}Disponível{% else %}Desativada{% endif %}</td><td>{% if t.ativo %}<form method="post" action="{% url 'excluir_tipo_solicitacao' t.pk %}" onsubmit="return confirm('Desativar esta modalidade? Os protocolos antigos serão preservados.')">{% csrf_token %}<button class="btn danger small">Excluir</button></form>{% else %}—{% endif %}</td></tr>{% empty %}<tr><td colspan="4" class="empty">Nenhum tipo cadastrado. Cadastre as modalidades iniciais.</td></tr>{% endfor %}
+</tbody></table></div>
+<div class="section-head"><h2>Usuários</h2><a href="/admin/auth/user/add/">Cadastrar usuário →</a></div>
+<div class="table-wrap"><table><thead><tr><th>Usuário</th><th>Nome</th><th>E-mail</th><th>Acesso</th><th>Ação</th></tr></thead><tbody>
+{% for u in usuarios %}<tr><td>{{ u.username }}</td><td>{{ u.get_full_name|default:"—" }}</td><td>{{ u.email|default:"—" }}</td><td>{% if u.is_active %}Ativo{% else %}Desativado{% endif %}</td><td>{% if u.pk != user.pk and u.is_active %}<form method="post" action="{% url 'excluir_usuario' u.pk %}" onsubmit="return confirm('Desativar o acesso deste usuário? O histórico será preservado.')">{% csrf_token %}<button class="btn danger small">Excluir acesso</button></form>{% else %}—{% endif %}</td></tr>{% empty %}<tr><td colspan="5" class="empty">Nenhum usuário cadastrado.</td></tr>{% endfor %}
+</tbody></table></div>
+<div class="section-head"><h2>Solicitações protocoladas</h2></div>
+<div class="table-wrap"><table><thead><tr><th>Tipo</th><th>Solicitante</th><th>Protocolo</th><th>Data</th><th>Situação</th><th>Ação</th></tr></thead><tbody>
+{% for s in solicitacoes %}<tr><td>{{ s.tipo }}</td><td>{{ s.solicitante.get_full_name|default:s.solicitante.username }}</td><td>{{ s.protocolo }}</td><td>{{ s.data_criacao|date:"d/m/Y H:i" }}</td><td>{{ s.get_etapa_display }}</td><td><form method="post" action="{% url 'excluir_solicitacao' s.pk %}" onsubmit="return confirm('Excluir definitivamente esta solicitação?')">{% csrf_token %}<button class="btn danger small">Excluir</button></form></td></tr>{% empty %}<tr><td colspan="6" class="empty">Nenhuma solicitação cadastrada.</td></tr>{% endfor %}
+</tbody></table></div>
+<div class="callout">Novas modalidades ficam disponíveis no formulário de solicitação. Excluir uma modalidade apenas a desativa, preservando os protocolos anteriores. Excluir acesso de usuário também preserva o histórico.</div>
+{% endblock %}

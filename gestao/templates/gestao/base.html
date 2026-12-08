@@ -1,0 +1,7 @@
+{% load static %}
+<!doctype html><html lang="pt-br"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{% block title %}SOLIS | 95ª CIPM{% endblock %}</title><link rel="stylesheet" href="{% static 'gestao/css/style.css' %}"></head>
+<body><header class="topbar"><div class="brand"><div class="crest">95</div><div><strong>95ª CIPM</strong><small>Gestão Administrativa</small></div></div>
+{% if user.is_authenticated %}<nav><a href="{% url 'dashboard' %}">Painel</a><a href="{% url 'nova_solicitacao' %}">Solicitações</a><a href="{% url 'novo_abono' %}">Abonos</a>{% if user.is_staff %}<a href="{% url 'admin_cadastros' %}">Administração</a>{% endif %}<a href="{% url 'logout' %}">Sair</a></nav>{% endif %}</header>
+<main class="container">{% if messages %}{% for message in messages %}<div class="alert {{ message.tags }}">{{ message }}</div>{% endfor %}{% endif %}{% block content %}{% endblock %}</main>
+<footer>POLÍCIA MILITAR DA BAHIA · 95ª CIPM · PROTÓTIPO PARA VALIDAÇÃO</footer><script src="{% static 'gestao/js/app.js' %}"></script></body></html>

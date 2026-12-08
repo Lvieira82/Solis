@@ -1,0 +1,243 @@
+from django.contrib import messages
+from django.contrib.auth import authenticate, login, logout
+from django.contrib.auth.decorators import login_required
+from django.core.mail import send_mail
+from django.http import HttpResponse, HttpResponseForbidden
+from django.shortcuts import get_object_or_404, redirect, render
+from django.urls import reverse
+from django.utils.http import url_has_allowed_host_and_scheme
+from django.utils import timezone
+from .forms import SolicitacaoForm, AbonoForm
+from .models import Solicitacao, Abono, Policial, RegistroAuditoria
+
+def login_view(request):
+    """Autentica exclusivamente pela matrícula vinculada ao cadastro do policial."""
+    if request.user.is_authenticated:
+        return redirect("dashboard")
+    if request.method == "POST":
+        matricula = request.POST.get("matricula", "").strip()
+        password = request.POST.get("password", "")
+        policial = Policial.objects.select_related("user").filter(
+            matricula__iexact=matricula,
+            user__is_active=True,
+        ).first()
+
+        user = None
+        if policial:
+            user = authenticate(
+                request,
+                username=policial.user.get_username(),
+                password=password,
+            )
+
+        if user:
+            login(request, user)
+            RegistroAuditoria.objects.create(
+                usuario=user,
+                acao="Acesso ao SOLIS",
+                objeto=f"Login por matrícula {matricula}",
+            )
+            destino = request.GET.get("next", "")
+            if destino and url_has_allowed_host_and_scheme(
+                destino, allowed_hosts={request.get_host()}, require_https=request.is_secure()
+            ):
+                return redirect(destino)
+            return redirect("dashboard")
+
+        messages.error(request, "Matrícula ou senha inválida. Verifique seus dados ou utilize 'Esqueci minha senha'.")
+    return render(request, "gestao/login.html")
+
+def logout_view(request):
+    logout(request)
+    return redirect("login")
+
+@login_required
+def dashboard(request):
+    minhas = Solicitacao.objects.filter(solicitante=request.user).order_by("-data_criacao")
+    abonos = Abono.objects.filter(solicitante=request.user).order_by("-data_criacao")
+    return render(request, "gestao/dashboard.html", {
+        "solicitacoes": minhas[:8], "abonos": abonos[:8],
+        "total_solicitacoes": minhas.count(),
+        "pendentes": minhas.exclude(etapa__in=["concluida", "indeferida"]).count(),
+        "abonos_pendentes": abonos.filter(status="aguardando_aceite").count(),
+    })
+
+@login_required
+def nova_solicitacao(request):
+    form = SolicitacaoForm(request.POST or None)
+    if request.method == "POST" and form.is_valid():
+        obj = form.save(commit=False)
+        obj.solicitante = request.user
+        obj.save()
+        RegistroAuditoria.objects.create(usuario=request.user, acao="Criação", objeto=f"Solicitação {obj.protocolo}")
+        messages.success(request, f"Solicitação protocolada: {str(obj.protocolo)[:8].upper()}")
+        return redirect("dashboard")
+    return render(request, "gestao/solicitacao_form.html", {"form": form})
+
+@login_required
+def novo_abono(request):
+    form = AbonoForm(request.POST or None)
+    if request.method == "POST" and form.is_valid():
+        obj = form.save(commit=False)
+        obj.solicitante = request.user
+        obj.save()
+        link = request.build_absolute_uri(reverse("aceitar_abono", args=[obj.token_aceite]))
+        assunto = "Confirmação de participação em solicitação de abono – 95ª CIPM"
+        corpo = (
+            f"Prezado(a) {obj.nome_solicitado},\n\n"
+            "Você foi indicado(a) em uma solicitação de abono de serviço. "
+            "Acesse o link individual abaixo para consultar os dados e registrar seu aceite:\n\n"
+            f"{link}\n\nEste link é individual. Em caso de divergência, não confirme o aceite."
+        )
+        send_mail(assunto, corpo, None, [obj.email_solicitado], fail_silently=False)
+        RegistroAuditoria.objects.create(usuario=request.user, acao="Criação de abono e envio de e-mail", objeto=f"Abono {obj.protocolo}")
+        messages.success(request, "Abono registrado. No protótipo, o e-mail de aceite foi enviado ao console do servidor.")
+        return redirect("dashboard")
+    return render(request, "gestao/abono_form.html", {"form": form})
+
+def aceitar_abono(request, token):
+    obj = get_object_or_404(Abono, token_aceite=token)
+    if request.method == "POST":
+        if obj.aceito_em:
+            messages.info(request, "Este aceite já foi registrado.")
+        else:
+            email = request.POST.get("email", "").strip().lower()
+            if email != obj.email_solicitado.lower():
+                messages.error(request, "O e-mail informado não corresponde ao destinatário do convite.")
+                return render(request, "gestao/aceite_abono.html", {"abono": obj})
+            obj.aceito_em = timezone.now()
+            obj.aceito_por = email
+            obj.status = "aceito"
+            obj.save(update_fields=["aceito_em", "aceito_por", "status"])
+            RegistroAuditoria.objects.create(acao="Aceite de abono", objeto=f"Abono {obj.protocolo}", detalhes=f"Aceite registrado para {email}")
+            return render(request, "gestao/aceite_concluido.html", {"abono": obj})
+    return render(request, "gestao/aceite_abono.html", {"abono": obj})
+
+@login_required
+def detalhe_solicitacao(request, pk):
+    obj = get_object_or_404(Solicitacao, pk=pk)
+    if obj.solicitante != request.user and not request.user.is_staff:
+        return HttpResponseForbidden("Acesso não autorizado.")
+    return render(request, "gestao/detalhe_solicitacao.html", {"obj": obj})
+
+@login_required
+def pdf_solicitacao(request, pk):
+    obj = get_object_or_404(Solicitacao, pk=pk)
+    if obj.solicitante != request.user and not request.user.is_staff:
+        return HttpResponseForbidden("Acesso não autorizado.")
+    from reportlab.lib.pagesizes import A4
+    from reportlab.platypus import SimpleDocTemplate, Paragraph, Spacer
+    from reportlab.lib.styles import getSampleStyleSheet, ParagraphStyle
+    from reportlab.lib import colors
+    from io import BytesIO
+    buffer = BytesIO()
+    doc = SimpleDocTemplate(buffer, pagesize=A4, rightMargin=42, leftMargin=42, topMargin=42, bottomMargin=42)
+    styles = getSampleStyleSheet()
+    story = [
+        Paragraph("<b>POLÍCIA MILITAR DA BAHIA</b>", styles["Title"]),
+        Paragraph("<b>COMANDO DE POLICIAMENTO DA REGIÃO LITORAL NORTE</b>", styles["Heading2"]),
+        Paragraph("<b>95ª CIPM / CATU</b>", styles["Heading2"]), Spacer(1, 22),
+        Paragraph(f"<b>DE:</b> {obj.solicitante.get_full_name() or obj.solicitante.username}", styles["Normal"]),
+        Paragraph(f"<b>MATRÍCULA:</b> {getattr(getattr(obj.solicitante, 'policial', None), 'matricula', 'Não cadastrada')}", styles["Normal"]),
+        Paragraph("<b>AO:</b> Maj PM Cmt da 95ª CIPM", styles["Normal"]),
+        Paragraph(f"<b>ASSUNTO:</b> {obj.get_tipo_display()}", styles["Normal"]), Spacer(1, 18),
+        Paragraph("Senhor Comandante,", styles["Normal"]), Spacer(1, 10),
+        Paragraph(obj.descricao.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace("\n", "<br/>"), styles["Normal"]),
+        Spacer(1, 24), Paragraph("Catu, ____ de __________________ de ______.", styles["Normal"]),
+        Spacer(1, 24), Paragraph("Respeitosamente,", styles["Normal"]), Spacer(1, 38),
+        Paragraph("____________________________________<br/>Assinatura eletrônica pendente de integração", styles["Normal"]),
+        Spacer(1, 26), Paragraph(f"Protocolo: {obj.protocolo}", styles["Normal"]),
+        Paragraph(f"Status: {obj.get_etapa_display()}", styles["Normal"]),
+    ]
+    doc.build(story)
+    response = HttpResponse(buffer.getvalue(), content_type="application/pdf")
+    response["Content-Disposition"] = f'attachment; filename="solicitacao_{str(obj.protocolo)[:8]}.pdf"'
+    return response
+
+
+
+from functools import wraps
+from django.contrib.auth import get_user_model
+from django.views.decorators.http import require_POST
+
+def gestao_admin_required(view_func):
+    @wraps(view_func)
+    @login_required
+    def _wrapped(request, *args, **kwargs):
+        if not request.user.is_staff:
+            return HttpResponseForbidden("Acesso restrito à administração.")
+        return view_func(request, *args, **kwargs)
+    return _wrapped
+
+@gestao_admin_required
+def admin_cadastros(request):
+    User = get_user_model()
+    iniciais = [
+        "Autorização para viajar",
+        "Autorização para tirar serviço em outra unidade",
+        "Dispensa por apreensão",
+        "Folga",
+        "Licença-prêmio",
+        "Outras",
+    ]
+    for nome in iniciais:
+        TipoSolicitacao.objects.get_or_create(nome=nome)
+    return render(request, "gestao/admin_cadastros.html", {
+        "usuarios": User.objects.order_by("username"),
+        "tipos": TipoSolicitacao.objects.all(),
+        "solicitacoes": Solicitacao.objects.select_related("solicitante").order_by("-data_criacao"),
+    })
+
+@gestao_admin_required
+def cadastrar_tipo_solicitacao(request):
+    if request.method == "POST":
+        nome = request.POST.get("nome", "").strip()
+        descricao = request.POST.get("descricao", "").strip()
+        if not nome:
+            messages.error(request, "Informe o nome da nova solicitação.")
+        elif TipoSolicitacao.objects.filter(nome__iexact=nome).exists():
+            messages.error(request, "Já existe um tipo de solicitação com esse nome.")
+        else:
+            tipo = TipoSolicitacao.objects.create(nome=nome, descricao=descricao)
+            RegistroAuditoria.objects.create(usuario=request.user, acao="Cadastro de tipo de solicitação", objeto=tipo.nome)
+            messages.success(request, "Novo tipo de solicitação cadastrado.")
+            return redirect("admin_cadastros")
+    return render(request, "gestao/tipo_solicitacao_form.html")
+
+@gestao_admin_required
+def excluir_tipo_solicitacao(request, pk):
+    if request.method != "POST":
+        return HttpResponseForbidden("Ação não permitida.")
+    tipo = get_object_or_404(TipoSolicitacao, pk=pk)
+    # Inativa em vez de apagar para manter a referência nos protocolos antigos.
+    tipo.ativo = False
+    tipo.save(update_fields=["ativo"])
+    RegistroAuditoria.objects.create(usuario=request.user, acao="Desativação de tipo de solicitação", objeto=tipo.nome)
+    messages.success(request, "Tipo de solicitação desativado. Os protocolos antigos foram preservados.")
+    return redirect("admin_cadastros")
+
+@gestao_admin_required
+def excluir_usuario(request, pk):
+    if request.method != "POST":
+        return HttpResponseForbidden("Ação não permitida.")
+    User = get_user_model()
+    usuario = get_object_or_404(User, pk=pk)
+    if usuario.pk == request.user.pk:
+        messages.error(request, "Você não pode excluir seu próprio acesso.")
+        return redirect("admin_cadastros")
+    usuario.is_active = False
+    usuario.save(update_fields=["is_active"])
+    RegistroAuditoria.objects.create(usuario=request.user, acao="Desativação de usuário", objeto=usuario.username)
+    messages.success(request, f"Acesso de {usuario.username} desativado. Histórico preservado.")
+    return redirect("admin_cadastros")
+
+@gestao_admin_required
+def excluir_solicitacao(request, pk):
+    if request.method != "POST":
+        return HttpResponseForbidden("Ação não permitida.")
+    obj = get_object_or_404(Solicitacao, pk=pk)
+    protocolo = str(obj.protocolo)
+    obj.delete()
+    RegistroAuditoria.objects.create(usuario=request.user, acao="Exclusão de solicitação", objeto=protocolo)
+    messages.success(request, "Solicitação excluída.")
+    return redirect("admin_cadastros")
