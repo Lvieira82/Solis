@@ -454,60 +454,135 @@ def usuario_editar(request, pk):
 
 def _salvar_usuario(request, usuario=None):
     from django.contrib.auth.models import Group
-    User = get_user_model(); editando = usuario is not None
-    if request.method == 'POST':
-        username=request.POST.get('username','').strip(); nivel=request.POST.get('nivel',''); matricula=request.POST.get('matricula','').strip(); pelotao=request.POST.get('pelotao','').strip(); email=request.POST.get('email','').strip()
-        erros=[]
-        if not username: erros.append('Informe o nome de usuário.')
-        if not email: erros.append('O e-mail é obrigatório e ficará vinculado ao cadastro da matrícula.')
-        if not matricula or not matricula.isdigit() or len(matricula)!=8: erros.append('A matrícula deve conter exatamente 8 dígitos.')
-        if not pelotao.isdigit() or not 1 <= len(pelotao) <= 2: erros.append('Informe o pelotão com 1 ou 2 dígitos.')
-        posto=request.POST.get('posto_graduacao','').strip()
-        postos=['AL SD','SD','CB','SGT','SUBTEN','AL OF','ASP','TEN','CAP','MAJ','TEN CEL','CEL']
-        if posto not in postos: erros.append('Selecione um posto ou graduação válido.')
-        if User.objects.filter(username__iexact=username).exclude(pk=usuario.pk if usuario else None).exists(): erros.append('Este nome de usuário já está em uso.')
-        if nivel not in [x[0] for x in ROLE_CHOICES]: erros.append('Selecione um nível válido.')
-        if matricula and Policial.objects.filter(matricula__iexact=matricula).exclude(user=usuario).exists(): erros.append('Matrícula já vinculada a outro usuário.')
-        for erro in erros: messages.error(request, erro)
+
+    User = get_user_model()
+    editando = usuario is not None
+
+    if request.method == "POST":
+        nivel = request.POST.get("nivel", "").strip()
+        matricula = request.POST.get("matricula", "").strip()
+        pelotao = request.POST.get("pelotao", "").strip()
+        email = request.POST.get("email", "").strip()
+        posto = request.POST.get("posto_graduacao", "").strip()
+        unidade = request.POST.get("unidade", "95ª CIPM").strip() or "95ª CIPM"
+        telefone = request.POST.get("telefone", "").strip()
+
+        erros = []
+        if not matricula.isdigit() or len(matricula) != 8:
+            erros.append("A matrícula deve conter exatamente 8 dígitos.")
+        if not pelotao.isdigit() or not 1 <= len(pelotao) <= 2:
+            erros.append("Informe o pelotão com 1 ou 2 dígitos.")
+        if not email:
+            erros.append("O e-mail institucional é obrigatório.")
+        postos = ["AL SD", "SD", "CB", "SGT", "SUBTEN", "AL OF", "ASP", "TEN", "CAP", "MAJ", "TEN CEL", "CEL"]
+        if posto not in postos:
+            erros.append("Selecione um posto ou graduação válido.")
+        if nivel not in [item[0] for item in ROLE_CHOICES]:
+            erros.append("Selecione um nível de acesso válido.")
+
+        # A matrícula passa a ser o próprio username de autenticação.
+        usuario_com_username = User.objects.filter(username__iexact=matricula)
+        if usuario is not None:
+            usuario_com_username = usuario_com_username.exclude(pk=usuario.pk)
+        if matricula and usuario_com_username.exists():
+            erros.append("Esta matrícula já está sendo utilizada como usuário de acesso.")
+        policial_existente = Policial.objects.filter(matricula__iexact=matricula)
+        if usuario is not None:
+            policial_existente = policial_existente.exclude(user=usuario)
+        if matricula and policial_existente.exists():
+            erros.append("Esta matrícula já está vinculada a outro policial.")
+
+        for erro in erros:
+            messages.error(request, erro)
+
         if not erros:
-            if usuario is None: usuario=User(username=username)
-            usuario.username=username; usuario.first_name=request.POST.get('first_name','').strip(); usuario.last_name=request.POST.get('last_name','').strip(); usuario.email=email
-            usuario.is_active=True
+            if usuario is None:
+                usuario = User(username=matricula)
+
+            usuario.username = matricula
+            usuario.email = email
+            usuario.is_active = True
             if not usuario.is_superuser:
-                usuario.is_staff=nivel in ('Administrador','Desenvolvedor')
+                usuario.is_staff = nivel in ("Administrador", "Desenvolvedor")
             if not editando:
                 usuario.set_unusable_password()
             usuario.save()
+
             if not usuario.is_superuser:
-                grupo,_=Group.objects.get_or_create(name=nivel); usuario.groups.clear(); usuario.groups.add(grupo)
-            if matricula:
-                Policial.objects.update_or_create(user=usuario, defaults={'matricula':matricula,'pelotao':pelotao.zfill(2),'posto_graduacao':posto,'unidade':request.POST.get('unidade','95ª CIPM').strip() or '95ª CIPM','telefone':request.POST.get('telefone','').strip()})
-            elif hasattr(usuario,'policial'): usuario.policial.delete()
-            RegistroAuditoria.objects.create(usuario=request.user, acao='Cadastro/edição de usuário', objeto=usuario.username, detalhes='Nível: '+nivel)
+                grupo, _ = Group.objects.get_or_create(name=nivel)
+                usuario.groups.clear()
+                usuario.groups.add(grupo)
+
+            Policial.objects.update_or_create(
+                user=usuario,
+                defaults={
+                    "matricula": matricula,
+                    "pelotao": pelotao.zfill(2),
+                    "posto_graduacao": posto,
+                    "unidade": unidade,
+                    "telefone": telefone,
+                },
+            )
+
+            RegistroAuditoria.objects.create(
+                usuario=request.user,
+                acao="Cadastro/edição de usuário",
+                objeto=matricula,
+                detalhes=f"Nível: {nivel}; Pelotão: {pelotao.zfill(2)}",
+            )
+
             if not editando:
                 uid = urlsafe_base64_encode(force_bytes(usuario.pk))
                 token = default_token_generator.make_token(usuario)
-                link = request.build_absolute_uri(reverse('password_reset_confirm', kwargs={'uidb64': uid, 'token': token}))
-                assunto = 'Ative seu acesso ao SOLIS – 95ª CIPM'
+                link = request.build_absolute_uri(
+                    reverse("password_reset_confirm", kwargs={"uidb64": uid, "token": token})
+                )
+                assunto = "Ative seu acesso ao SOLIS – 95ª CIPM"
                 corpo = (
-                    f'Prezado(a) {usuario.get_full_name() or usuario.username},\\n\\n'
-                    'Seu cadastro no SOLIS foi realizado. Para definir sua senha pessoal e ativar o acesso, '
-                    'acesse o link individual abaixo.\\n\\n'
-                    f'{link}\\n\\n'
-                    'Por segurança, sua senha não é enviada por e-mail. O link é individual e temporário. '
-                    'Se não solicitou este cadastro, entre em contato com a Administração da 95ª CIPM.\\n\\n'
-                    'SOLIS – 95ª CIPM'
+                    f"Prezado(a),\\n\\n"
+                    "Seu cadastro no SOLIS foi realizado. Para definir sua senha pessoal e ativar o acesso, "
+                    "acesse o link individual abaixo.\\n\\n"
+                    f"{link}\\n\\n"
+                    "Por segurança, sua senha não é enviada por e-mail. O link é individual e temporário. "
+                    "Se não solicitou este cadastro, entre em contato com a Administração da 95ª CIPM.\\n\\n"
+                    "SOLIS – 95ª CIPM"
                 )
                 try:
                     send_mail(assunto, corpo, None, [usuario.email], fail_silently=False)
-                    messages.success(request, 'Usuário cadastrado. Enviamos ao e-mail informado um link para definir a senha.')
+                    messages.success(
+                        request,
+                        f"Cadastro realizado. O acesso será feito pela matrícula {matricula}; enviamos o link para criação da senha.",
+                    )
                 except Exception:
-                    messages.warning(request, 'Usuário cadastrado, mas não foi possível enviar o e-mail. Verifique a configuração SMTP do Render e reenvie a recuperação de senha.')
+                    messages.warning(
+                        request,
+                        "Usuário cadastrado, mas não foi possível enviar o e-mail. Verifique a configuração SMTP do Render.",
+                    )
             else:
-                messages.success(request, 'Dados do usuário atualizados com sucesso.')
-            return redirect('admin_cadastros')
-    dados={'username':getattr(usuario,'username',''),'first_name':getattr(usuario,'first_name',''),'last_name':getattr(usuario,'last_name',''),'email':getattr(usuario,'email',''),'matricula':getattr(getattr(usuario,'policial',None),'matricula',''),'pelotao':getattr(getattr(usuario,'policial',None),'pelotao',''),'posto_graduacao':getattr(getattr(usuario,'policial',None),'posto_graduacao',''),'unidade':getattr(getattr(usuario,'policial',None),'unidade','95ª CIPM'),'telefone':getattr(getattr(usuario,'policial',None),'telefone','')}
-    return render(request,'gestao/usuario_form.html',{'dados':dados,'niveis':ROLE_CHOICES,'postos':['AL SD','SD','CB','SGT','SUBTEN','AL OF','ASP','TEN','CAP','MAJ','TEN CEL','CEL'],'nivel_atual':_usuario_nivel(usuario) if usuario else 'Policial','editando':editando})
+                messages.success(request, "Dados do policial atualizados. O login agora utiliza a matrícula informada.")
+
+            return redirect("admin_cadastros")
+
+    policial = getattr(usuario, "policial", None) if usuario else None
+    dados = {
+        "email": getattr(usuario, "email", ""),
+        "matricula": getattr(policial, "matricula", getattr(usuario, "username", "") if usuario else ""),
+        "pelotao": getattr(policial, "pelotao", ""),
+        "posto_graduacao": getattr(policial, "posto_graduacao", ""),
+        "unidade": getattr(policial, "unidade", "95ª CIPM"),
+        "telefone": getattr(policial, "telefone", ""),
+    }
+    return render(
+        request,
+        "gestao/usuario_form.html",
+        {
+            "dados": dados,
+            "niveis": ROLE_CHOICES,
+            "postos": ["AL SD", "SD", "CB", "SGT", "SUBTEN", "AL OF", "ASP", "TEN", "CAP", "MAJ", "TEN CEL", "CEL"],
+            "nivel_atual": _usuario_nivel(usuario) if usuario else "Policial",
+            "editando": editando,
+        },
+    )
 
 @gestao_admin_required
 def usuario_excluir(request, pk):
@@ -536,7 +611,7 @@ def admin_cadastros(request):
     usuarios = list(User.objects.prefetch_related("groups").order_by("username"))
     for item in usuarios:
         item.nivel_solis = _usuario_nivel(item)
-        item.matricula_solis = getattr(getattr(item, "policial", None), "matricula", "—")
+        item.matricula_solis = getattr(getattr(item, "policial", None), "matricula", "—")\n        item.pelotao_solis = getattr(getattr(item, "policial", None), "pelotao", "—")\n        item.posto_solis = getattr(getattr(item, "policial", None), "posto_graduacao", "—")
     return render(request, "gestao/admin_cadastros.html", {
         "usuarios": usuarios,
         "tipos": TipoSolicitacao.objects.all(),
