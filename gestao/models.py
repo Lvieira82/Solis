@@ -32,7 +32,9 @@ class Policial(models.Model):
 class Solicitacao(models.Model):
     protocolo = models.UUIDField(default=uuid.uuid4, editable=False, unique=True)
     solicitante = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)
-    tipo = models.CharField(max_length=30, choices=TIPOS_SOLICITACAO)
+    # O tipo é dinâmico: seu nome vem do cadastro TipoSolicitacao.
+    # Não usar choices fixas aqui, pois isso rejeita modalidades cadastradas no sistema.
+    tipo = models.CharField(max_length=120)
     descricao = models.TextField()
     data_criacao = models.DateTimeField(default=timezone.now)
     etapa = models.CharField(max_length=20, choices=ETAPAS, default="spo")
