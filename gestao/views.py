@@ -18,7 +18,7 @@ from django.utils.http import url_has_allowed_host_and_scheme
 from django.utils import timezone
 from .forms import SolicitacaoForm, AbonoForm
 from .models import Solicitacao, Abono, Policial, RegistroAuditoria, TipoSolicitacao, CodigoRecuperacaoSenha
-from .notifications import enviar_whatsapp_modelo
+from .notifications import enviar_whatsapp_modelo, enviar_email_transacional
 
 def login_view(request):
     """
@@ -91,9 +91,9 @@ def recuperar_senha(request):
         if canal == "email" and "@" in identificador:
             usuario = User.objects.filter(email__iexact=identificador, is_active=True).first()
         elif canal == "whatsapp":
-            numero = re.sub(r"\\D", "", identificador)
+            numero = re.sub(r"\D", "", identificador)
             for policial in Policial.objects.select_related("user").filter(user__is_active=True):
-                telefone = re.sub(r"\\D", "", policial.telefone or "")
+                telefone = re.sub(r"\D", "", policial.telefone or "")
                 if numero and telefone == numero:
                     usuario = policial.user
                     break
@@ -117,15 +117,12 @@ def recuperar_senha(request):
                     )
                     enviado = resultado.get("ok", False)
                 else:
-                    try:
-                        send_mail(
-                            "Código de recuperação de senha – SOLIS",
-                            f"Seu código de recuperação é {codigo}. Ele expira em 10 minutos. Não compartilhe este código.",
-                            None, [usuario.email], fail_silently=False,
-                        )
-                        enviado = True
-                    except Exception:
-                        enviado = False
+                    resultado = enviar_email_transacional(
+                        usuario.email,
+                        "Código de recuperação de senha – SOLIS",
+                        f"Seu código de recuperação é {codigo}. Ele expira em 10 minutos. Não compartilhe este código.",
+                    )
+                    enviado = resultado.get("ok", False)
                 if not enviado:
                     registro.utilizado = True
                     registro.save(update_fields=["utilizado"])
