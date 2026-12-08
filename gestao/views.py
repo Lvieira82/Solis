@@ -223,7 +223,9 @@ def _salvar_usuario(request, usuario=None):
         if not erros:
             if usuario is None: usuario=User(username=username)
             usuario.username=username; usuario.first_name=request.POST.get('first_name','').strip(); usuario.last_name=request.POST.get('last_name','').strip(); usuario.email=request.POST.get('email','').strip()
-            usuario.is_active=True; usuario.is_staff=nivel in ('Administrador','Desenvolvedor')
+            usuario.is_active=True
+            if not usuario.is_superuser:
+                usuario.is_staff=nivel in ('Administrador','Desenvolvedor')
             if senha: usuario.set_password(senha)
             usuario.save()
             if not usuario.is_superuser:
