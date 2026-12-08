@@ -1,5 +1,8 @@
 from django.contrib import messages
 from django.contrib.auth import authenticate, login, logout
+from django.contrib.auth.tokens import default_token_generator
+from django.utils.encoding import force_bytes
+from django.utils.http import urlsafe_base64_encode
 from django.contrib.auth.decorators import login_required
 from django.core.mail import send_mail
 from django.http import HttpResponse, HttpResponseForbidden
@@ -211,7 +214,7 @@ def _salvar_usuario(request, usuario=None):
     from django.contrib.auth.models import Group
     User = get_user_model(); editando = usuario is not None
     if request.method == 'POST':
-        username=request.POST.get('username','').strip(); nivel=request.POST.get('nivel',''); senha=request.POST.get('senha',''); matricula=request.POST.get('matricula','').strip(); email=request.POST.get('email','').strip()
+        username=request.POST.get('username','').strip(); nivel=request.POST.get('nivel',''); matricula=request.POST.get('matricula','').strip(); email=request.POST.get('email','').strip()
         erros=[]
         if not username: erros.append('Informe o nome de usuário.')
         if not email: erros.append('O e-mail é obrigatório e ficará vinculado ao cadastro da matrícula.')
@@ -221,8 +224,6 @@ def _salvar_usuario(request, usuario=None):
         if posto not in postos: erros.append('Selecione um posto ou graduação válido.')
         if User.objects.filter(username__iexact=username).exclude(pk=usuario.pk if usuario else None).exists(): erros.append('Este nome de usuário já está em uso.')
         if nivel not in [x[0] for x in ROLE_CHOICES]: erros.append('Selecione um nível válido.')
-        if not editando and not senha: erros.append('Informe uma senha inicial.')
-        if senha and len(senha)<8: erros.append('A senha deve ter pelo menos 8 caracteres.')
         if matricula and Policial.objects.filter(matricula__iexact=matricula).exclude(user=usuario).exists(): erros.append('Matrícula já vinculada a outro usuário.')
         for erro in erros: messages.error(request, erro)
         if not erros:
@@ -231,7 +232,8 @@ def _salvar_usuario(request, usuario=None):
             usuario.is_active=True
             if not usuario.is_superuser:
                 usuario.is_staff=nivel in ('Administrador','Desenvolvedor')
-            if senha: usuario.set_password(senha)
+            if not editando:
+                usuario.set_unusable_password()
             usuario.save()
             if not usuario.is_superuser:
                 grupo,_=Group.objects.get_or_create(name=nivel); usuario.groups.clear(); usuario.groups.add(grupo)
@@ -239,7 +241,28 @@ def _salvar_usuario(request, usuario=None):
                 Policial.objects.update_or_create(user=usuario, defaults={'matricula':matricula,'posto_graduacao':posto,'unidade':request.POST.get('unidade','95ª CIPM').strip() or '95ª CIPM','telefone':request.POST.get('telefone','').strip()})
             elif hasattr(usuario,'policial'): usuario.policial.delete()
             RegistroAuditoria.objects.create(usuario=request.user, acao='Cadastro/edição de usuário', objeto=usuario.username, detalhes='Nível: '+nivel)
-            messages.success(request, 'Usuário salvo com sucesso.'); return redirect('admin_cadastros')
+            if not editando:
+                uid = urlsafe_base64_encode(force_bytes(usuario.pk))
+                token = default_token_generator.make_token(usuario)
+                link = request.build_absolute_uri(reverse('password_reset_confirm', kwargs={'uidb64': uid, 'token': token}))
+                assunto = 'Ative seu acesso ao SOLIS – 95ª CIPM'
+                corpo = (
+                    f'Prezado(a) {usuario.get_full_name() or usuario.username},\\n\\n'
+                    'Seu cadastro no SOLIS foi realizado. Para definir sua senha pessoal e ativar o acesso, '
+                    'acesse o link individual abaixo.\\n\\n'
+                    f'{link}\\n\\n'
+                    'Por segurança, sua senha não é enviada por e-mail. O link é individual e temporário. '
+                    'Se não solicitou este cadastro, entre em contato com a Administração da 95ª CIPM.\\n\\n'
+                    'SOLIS – 95ª CIPM'
+                )
+                try:
+                    send_mail(assunto, corpo, None, [usuario.email], fail_silently=False)
+                    messages.success(request, 'Usuário cadastrado. Enviamos ao e-mail informado um link para definir a senha.')
+                except Exception:
+                    messages.warning(request, 'Usuário cadastrado, mas não foi possível enviar o e-mail. Verifique a configuração SMTP do Render e reenvie a recuperação de senha.')
+            else:
+                messages.success(request, 'Dados do usuário atualizados com sucesso.')
+            return redirect('admin_cadastros')
     dados={'username':getattr(usuario,'username',''),'first_name':getattr(usuario,'first_name',''),'last_name':getattr(usuario,'last_name',''),'email':getattr(usuario,'email',''),'matricula':getattr(getattr(usuario,'policial',None),'matricula',''),'posto_graduacao':getattr(getattr(usuario,'policial',None),'posto_graduacao',''),'unidade':getattr(getattr(usuario,'policial',None),'unidade','95ª CIPM'),'telefone':getattr(getattr(usuario,'policial',None),'telefone','')}
     return render(request,'gestao/usuario_form.html',{'dados':dados,'niveis':ROLE_CHOICES,'postos':['AL SD','SD','CB','SGT','SUBTEN','AL OF','ASP','TEN','CAP','MAJ','TEN CEL','CEL'],'nivel_atual':_usuario_nivel(usuario) if usuario else 'Policial','editando':editando})
 
