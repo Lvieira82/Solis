@@ -210,11 +210,40 @@ def dashboard(request):
 def nova_solicitacao(request):
     form = SolicitacaoForm(request.POST or None)
     if request.method == "POST" and form.is_valid():
-        obj = form.save(commit=False)
-        obj.solicitante = request.user
-        obj.save()
-        RegistroAuditoria.objects.create(usuario=request.user, acao="Criação", objeto=f"Solicitação {obj.protocolo}")
-        messages.success(request, f"Solicitação protocolada: {str(obj.protocolo)[:8].upper()}")
+        policial = Policial.objects.filter(user=request.user).first()
+        if not policial:
+            messages.error(request, "Seu usuário ainda não possui cadastro funcional vinculado. Procure a Administração.")
+            return render(request, "gestao/solicitacao_form.html", {"form": form})
+        if not policial.matricula.isdigit() or len(policial.matricula) != 8:
+            messages.error(request, "A matrícula do cadastro deve conter exatamente 8 dígitos. Procure a Administração.")
+            return render(request, "gestao/solicitacao_form.html", {"form": form})
+        if not policial.pelotao.isdigit() or not 1 <= len(policial.pelotao) <= 2:
+            messages.error(request, "O pelotão precisa estar cadastrado com 1 ou 2 dígitos. Procure a Administração.")
+            return render(request, "gestao/solicitacao_form.html", {"form": form})
+
+        with transaction.atomic():
+            # Bloqueia a linha do usuário para evitar numeração repetida em solicitações simultâneas.
+            type(request.user).objects.select_for_update().get(pk=request.user.pk)
+            quantidade = Solicitacao.objects.filter(solicitante=request.user).count()
+            sequencial = quantidade + 1
+            agora = timezone.localtime()
+            matricula = policial.matricula
+            pelotao = policial.pelotao.zfill(2)
+            protocolo = f"{agora:%Y.%m}.{pelotao}.{sequencial:03d}.{matricula}"
+            while Solicitacao.objects.filter(protocolo=protocolo).exists():
+                sequencial += 1
+                protocolo = f"{agora:%Y.%m}.{pelotao}.{sequencial:03d}.{matricula}"
+
+            obj = form.save(commit=False)
+            obj.solicitante = request.user
+            obj.protocolo = protocolo
+            obj.save()
+            RegistroAuditoria.objects.create(
+                usuario=request.user, acao="Criação",
+                objeto=f"Solicitação {obj.protocolo}",
+                detalhes=f"Protocolo sequencial individual: {sequencial}",
+            )
+        messages.success(request, f"Solicitação protocolada: {obj.protocolo}")
         return redirect("dashboard")
     return render(request, "gestao/solicitacao_form.html", {"form": form})
 
