@@ -20,7 +20,7 @@ from django.utils.http import url_has_allowed_host_and_scheme
 from django.utils import timezone
 from .forms import SolicitacaoForm, AbonoForm
 from .models import Solicitacao, Abono, Policial, RegistroAuditoria, TipoSolicitacao, CodigoRecuperacaoSenha, AnexoSolicitacao
-from .notifications import enviar_whatsapp_modelo, enviar_email_transacional
+from .notifications import enviar_whatsapp_modelo
 
 def login_view(request):
     """
@@ -127,12 +127,17 @@ def recuperar_senha(request):
                     )
                     enviado = resultado.get("ok", False)
                 else:
-                    resultado = enviar_email_transacional(
-                        usuario.email,
-                        "Código de recuperação de senha – SOLIS",
-                        f"Seu código de recuperação é {codigo}. Ele expira em 10 minutos. Não compartilhe este código.",
-                    )
-                    enviado = resultado.get("ok", False)
+                    try:
+                        enviado = send_mail(
+                            "Código de recuperação de senha – SOLIS",
+                            f"Seu código de recuperação é {codigo}. Ele expira em 10 minutos. Não compartilhe este código.",
+                            None,
+                            [usuario.email],
+                            fail_silently=False,
+                        ) == 1
+                    except Exception:
+                        logger.exception("Falha no envio Django do código de recuperação por e-mail.")
+                        enviado = False
                 if not enviado:
                     registro.utilizado = True
                     registro.save(update_fields=["utilizado"])
@@ -548,35 +553,31 @@ def _salvar_usuario(request, usuario=None):
                     "SOLIS – 95ª CIPM"
                 )
                 try:
-                    resultado_email = enviar_email_transacional(
-                        usuario.email,
+                    enviado = send_mail(
                         assunto,
                         corpo,
+                        None,
+                        [usuario.email],
+                        fail_silently=False,
                     )
-                    if resultado_email.get("ok"):
+                    if enviado == 1:
                         messages.success(
                             request,
-                            f"Cadastro realizado. A matrícula {matricula} será o login. A Brevo aceitou o envio do convite para {usuario.email}.",
+                            f"Cadastro realizado. A matrícula {matricula} será o login. O Django confirmou o envio do convite para {usuario.email}.",
                         )
                     else:
-                        logger.error(
-                            "Convite SOLIS não enviado para matrícula %s. Motivo: %s; HTTP: %s",
-                            matricula,
-                            resultado_email.get("reason", "unknown"),
-                            resultado_email.get("status", "n/a"),
-                        )
                         messages.warning(
                             request,
-                            "Cadastro realizado, mas o convite NÃO foi enviado. Verifique BREVO_API_KEY e BREVO_SENDER_EMAIL no Render e depois reenvie o convite.",
+                            "Cadastro realizado, mas o servidor de e-mail não confirmou o envio. O acesso ainda não foi ativado.",
                         )
                 except Exception:
                     logger.exception(
-                        "Erro inesperado ao enviar convite de ativação para matrícula %s",
+                        "Falha no envio Django do convite de ativação para matrícula %s",
                         matricula,
                     )
                     messages.warning(
                         request,
-                        "Cadastro realizado, mas ocorreu uma falha no envio do convite. O acesso ainda não foi ativado.",
+                        "Cadastro realizado, mas o convite por e-mail falhou. Verifique as configurações SMTP do Django no Render.",
                     )
             else:
                 messages.success(request, "Dados do policial atualizados. O login agora utiliza a matrícula informada.")
@@ -635,20 +636,21 @@ def reenviar_convite_ativacao(request, pk):
         f"{link}\\n\\n"
         "Por segurança, não compartilhe este link.\\n\\nSOLIS – 95ª CIPM"
     )
-    resultado = enviar_email_transacional(
-        usuario.email,
-        "Ative seu acesso ao SOLIS – 95ª CIPM",
-        corpo,
-    )
-
-    if resultado.get("ok"):
-        messages.success(request, f"A Brevo aceitou o reenvio do convite para {usuario.email}.")
-    else:
-        logger.error(
-            "Reenvio de convite falhou para usuário %s. Motivo: %s; HTTP: %s",
-            usuario.pk, resultado.get("reason", "unknown"), resultado.get("status", "n/a")
+    try:
+        enviado = send_mail(
+            "Ative seu acesso ao SOLIS – 95ª CIPM",
+            corpo,
+            None,
+            [usuario.email],
+            fail_silently=False,
         )
-        messages.error(request, "O convite não foi enviado. Confira a configuração e o remetente verificado na Brevo.")
+        if enviado == 1:
+            messages.success(request, f"O Django confirmou o envio do convite para {usuario.email}.")
+        else:
+            messages.error(request, "O servidor de e-mail não confirmou o envio do convite.")
+    except Exception:
+        logger.exception("Falha no reenvio Django do convite para usuário %s", usuario.pk)
+        messages.error(request, "O convite não foi enviado. Verifique as configurações SMTP do Django no Render.")
     return redirect("admin_cadastros")
 
 
