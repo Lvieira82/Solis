@@ -4,8 +4,11 @@ set -o errexit
 python -m pip install --upgrade pip
 pip install -r requirements.txt
 
-# Gera a migração inicial do app caso o repositório ainda não a contenha.
-# Depois, as migrações são aplicadas ao PostgreSQL do Render.
-python manage.py makemigrations gestao --noinput
+# Confere se os arquivos de migração versionados correspondem aos models.
+# Não cria migrações automaticamente no servidor de produção.
+python manage.py makemigrations --check --dry-run
+
 python manage.py collectstatic --no-input
+
+# Aplica as migrações no PostgreSQL configurado no Render.
 python manage.py migrate --noinput
