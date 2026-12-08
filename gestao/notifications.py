@@ -22,6 +22,8 @@ def enviar_whatsapp_modelo(telefone, template_id, parametros=None):
         return {"ok": False, "reason": "not_configured"}
 
     numero = re.sub(r"\D", "", telefone or "")
+    if len(numero) in (10, 11):
+        numero = "55" + numero
     if not numero.startswith("55") or len(numero) not in (12, 13):
         logger.warning("WhatsApp não enviado: telefone ausente ou fora do padrão internacional.")
         return {"ok": False, "reason": "invalid_phone"}
