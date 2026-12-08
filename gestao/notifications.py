@@ -1,0 +1,56 @@
+import json
+import logging
+import os
+import re
+from urllib.error import HTTPError, URLError
+from urllib.request import Request, urlopen
+
+logger = logging.getLogger(__name__)
+BREVO_URL = "https://api.brevo.com/v3/whatsapp/sendMessage"
+
+
+def enviar_whatsapp_modelo(telefone, template_id, parametros=None):
+    """
+    Envia mensagem transacional por modelo aprovado na Brevo.
+    O número deve estar em formato internacional, somente dígitos
+    (ex.: 55 + DDD + número). Nunca registra API key ou token em logs.
+    """
+    api_key = os.getenv("BREVO_API_KEY", "").strip()
+    sender = os.getenv("BREVO_WHATSAPP_SENDER", "").strip()
+    if not api_key or not sender or not template_id:
+        logger.warning("WhatsApp Brevo não configurado: faltam API key, remetente ou modelo.")
+        return {"ok": False, "reason": "not_configured"}
+
+    numero = re.sub(r"\\D", "", telefone or "")
+    if not numero.startswith("55") or len(numero) not in (12, 13):
+        logger.warning("WhatsApp não enviado: telefone ausente ou fora do padrão internacional.")
+        return {"ok": False, "reason": "invalid_phone"}
+
+    payload = {
+        "senderNumber": sender,
+        "contactNumbers": [numero],
+        "templateId": int(template_id),
+    }
+    if parametros:
+        payload["params"] = parametros
+
+    request = Request(
+        BREVO_URL,
+        data=json.dumps(payload).encode("utf-8"),
+        headers={
+            "accept": "application/json",
+            "content-type": "application/json",
+            "api-key": api_key,
+        },
+        method="POST",
+    )
+    try:
+        with urlopen(request, timeout=15) as response:
+            resultado = json.loads(response.read().decode("utf-8") or "{}")
+            return {"ok": response.status in (200, 201), "message_id": resultado.get("messageId")}
+    except HTTPError as exc:
+        logger.error("Brevo recusou mensagem WhatsApp (HTTP %s).", exc.code)
+        return {"ok": False, "reason": "provider_error", "status": exc.code}
+    except (URLError, TimeoutError, ValueError) as exc:
+        logger.error("Falha de comunicação com a API WhatsApp Brevo: %s", type(exc).__name__)
+        return {"ok": False, "reason": "connection_error"}
