@@ -6,16 +6,8 @@ urlpatterns = [
     path("admin/", admin.site.urls),
     path("accounts/login/", views.login_view, name="login"),
     path("accounts/logout/", views.logout_view, name="logout"),
-    path(
-        "accounts/password-reset/",
-        auth_views.PasswordResetView.as_view(
-            template_name="registration/password_reset_form.html",
-            email_template_name="registration/password_reset_email.html",
-            subject_template_name="registration/password_reset_subject.txt",
-            success_url="/accounts/password-reset/enviado/",
-        ),
-        name="password_reset",
-    ),
+    path("accounts/password-reset/", views.recuperar_senha, name="password_reset"),
+    path("accounts/password-reset/codigo/", views.verificar_codigo_recuperacao, name="password_reset_code"),
     path(
         "accounts/password-reset/enviado/",
         auth_views.PasswordResetDoneView.as_view(
