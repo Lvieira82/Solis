@@ -584,6 +584,28 @@ def _salvar_usuario(request, usuario=None):
             return redirect("admin_cadastros")
 
 
+    policial = getattr(usuario, "policial", None) if usuario else None
+    dados = {
+        "email": getattr(usuario, "email", ""),
+        "matricula": getattr(policial, "matricula", getattr(usuario, "username", "") if usuario else ""),
+        "pelotao": getattr(policial, "pelotao", ""),
+        "posto_graduacao": getattr(policial, "posto_graduacao", ""),
+        "unidade": getattr(policial, "unidade", "95ª CIPM"),
+        "telefone": getattr(policial, "telefone", ""),
+    }
+    return render(
+        request,
+        "gestao/usuario_form.html",
+        {
+            "dados": dados,
+            "niveis": ROLE_CHOICES,
+            "postos": ["AL SD", "SD", "CB", "SGT", "SUBTEN", "AL OF", "ASP", "TEN", "CAP", "MAJ", "TEN CEL", "CEL"],
+            "nivel_atual": _usuario_nivel(usuario) if usuario else "Policial",
+            "editando": editando,
+        },
+    )
+
+
 @gestao_admin_required
 def reenviar_convite_ativacao(request, pk):
     """Reenvia o link individual para criação da senha usando a API Brevo."""
@@ -629,26 +651,6 @@ def reenviar_convite_ativacao(request, pk):
         messages.error(request, "O convite não foi enviado. Confira a configuração e o remetente verificado na Brevo.")
     return redirect("admin_cadastros")
 
-    policial = getattr(usuario, "policial", None) if usuario else None
-    dados = {
-        "email": getattr(usuario, "email", ""),
-        "matricula": getattr(policial, "matricula", getattr(usuario, "username", "") if usuario else ""),
-        "pelotao": getattr(policial, "pelotao", ""),
-        "posto_graduacao": getattr(policial, "posto_graduacao", ""),
-        "unidade": getattr(policial, "unidade", "95ª CIPM"),
-        "telefone": getattr(policial, "telefone", ""),
-    }
-    return render(
-        request,
-        "gestao/usuario_form.html",
-        {
-            "dados": dados,
-            "niveis": ROLE_CHOICES,
-            "postos": ["AL SD", "SD", "CB", "SGT", "SUBTEN", "AL OF", "ASP", "TEN", "CAP", "MAJ", "TEN CEL", "CEL"],
-            "nivel_atual": _usuario_nivel(usuario) if usuario else "Policial",
-            "editando": editando,
-        },
-    )
 
 @gestao_admin_required
 def usuario_excluir(request, pk):
