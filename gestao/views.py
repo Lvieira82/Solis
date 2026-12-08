@@ -583,6 +583,52 @@ def _salvar_usuario(request, usuario=None):
 
             return redirect("admin_cadastros")
 
+
+@gestao_admin_required
+def reenviar_convite_ativacao(request, pk):
+    """Reenvia o link individual para criação da senha usando a API Brevo."""
+    if request.method != "POST":
+        return HttpResponseForbidden("Ação não permitida.")
+
+    User = get_user_model()
+    usuario = get_object_or_404(User, pk=pk, is_active=True)
+
+    if usuario.has_usable_password():
+        messages.info(request, "Esta conta já possui senha definida. Utilize a recuperação de senha se necessário.")
+        return redirect("admin_cadastros")
+
+    if not usuario.email:
+        messages.error(request, "Não é possível enviar o convite: o cadastro não possui e-mail.")
+        return redirect("admin_cadastros")
+
+    uid = urlsafe_base64_encode(force_bytes(usuario.pk))
+    token = default_token_generator.make_token(usuario)
+    link = request.build_absolute_uri(
+        reverse("password_reset_confirm", kwargs={"uidb64": uid, "token": token})
+    )
+    corpo = (
+        "Seu acesso ao SOLIS – 95ª CIPM está aguardando ativação.\\n\\n"
+        f"Seu login é a matrícula: {getattr(getattr(usuario, 'policial', None), 'matricula', usuario.username)}.\\n\\n"
+        "Para criar sua senha pessoal, acesse o link individual abaixo:\\n"
+        f"{link}\\n\\n"
+        "Por segurança, não compartilhe este link.\\n\\nSOLIS – 95ª CIPM"
+    )
+    resultado = enviar_email_transacional(
+        usuario.email,
+        "Ative seu acesso ao SOLIS – 95ª CIPM",
+        corpo,
+    )
+
+    if resultado.get("ok"):
+        messages.success(request, f"A Brevo aceitou o reenvio do convite para {usuario.email}.")
+    else:
+        logger.error(
+            "Reenvio de convite falhou para usuário %s. Motivo: %s; HTTP: %s",
+            usuario.pk, resultado.get("reason", "unknown"), resultado.get("status", "n/a")
+        )
+        messages.error(request, "O convite não foi enviado. Confira a configuração e o remetente verificado na Brevo.")
+    return redirect("admin_cadastros")
+
     policial = getattr(usuario, "policial", None) if usuario else None
     dados = {
         "email": getattr(usuario, "email", ""),
@@ -633,7 +679,7 @@ def admin_cadastros(request):
         item.nivel_solis = _usuario_nivel(item)
         item.matricula_solis = getattr(getattr(item, "policial", None), "matricula", "—")
         item.pelotao_solis = getattr(getattr(item, "policial", None), "pelotao", "—")
-        item.posto_solis = getattr(getattr(item, "policial", None), "posto_graduacao", "—")
+        item.posto_solis = getattr(getattr(item, "policial", None), "posto_graduacao", "—")\n        item.aguardando_ativacao = not item.has_usable_password()
     return render(request, "gestao/admin_cadastros.html", {
         "usuarios": usuarios,
         "tipos": TipoSolicitacao.objects.all(),
