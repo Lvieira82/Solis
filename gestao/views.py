@@ -193,6 +193,60 @@ def gestao_admin_required(view_func):
         return view_func(request, *args, **kwargs)
     return _wrapped
 
+ROLE_CHOICES = [('Policial','Policial'), ('Gestor','Gestor'), ('Gestor Master','Gestor Master'), ('Administrador','Administrador'), ('Desenvolvedor','Desenvolvedor')]
+
+def _usuario_nivel(usuario):
+    if usuario.is_superuser: return 'Superusuário'
+    return usuario.groups.order_by('name').values_list('name', flat=True).first() or 'Sem nível'
+
+@gestao_admin_required
+def usuario_novo(request): return _salvar_usuario(request)
+
+@gestao_admin_required
+def usuario_editar(request, pk):
+    User = get_user_model()
+    return _salvar_usuario(request, get_object_or_404(User, pk=pk))
+
+def _salvar_usuario(request, usuario=None):
+    from django.contrib.auth.models import Group
+    User = get_user_model(); editando = usuario is not None
+    if request.method == 'POST':
+        username=request.POST.get('username','').strip(); nivel=request.POST.get('nivel',''); senha=request.POST.get('senha',''); matricula=request.POST.get('matricula','').strip()
+        erros=[]
+        if not username: erros.append('Informe o nome de usuário.')
+        if User.objects.filter(username__iexact=username).exclude(pk=usuario.pk if usuario else None).exists(): erros.append('Este nome de usuário já está em uso.')
+        if nivel not in [x[0] for x in ROLE_CHOICES]: erros.append('Selecione um nível válido.')
+        if not editando and not senha: erros.append('Informe uma senha inicial.')
+        if senha and len(senha)<8: erros.append('A senha deve ter pelo menos 8 caracteres.')
+        if matricula and Policial.objects.filter(matricula__iexact=matricula).exclude(user=usuario).exists(): erros.append('Matrícula já vinculada a outro usuário.')
+        for erro in erros: messages.error(request, erro)
+        if not erros:
+            if usuario is None: usuario=User(username=username)
+            usuario.username=username; usuario.first_name=request.POST.get('first_name','').strip(); usuario.last_name=request.POST.get('last_name','').strip(); usuario.email=request.POST.get('email','').strip()
+            usuario.is_active=True; usuario.is_staff=nivel in ('Administrador','Desenvolvedor')
+            if senha: usuario.set_password(senha)
+            usuario.save()
+            if not usuario.is_superuser:
+                grupo,_=Group.objects.get_or_create(name=nivel); usuario.groups.clear(); usuario.groups.add(grupo)
+            if matricula:
+                Policial.objects.update_or_create(user=usuario, defaults={'matricula':matricula,'posto_graduacao':request.POST.get('posto_graduacao','').strip(),'unidade':request.POST.get('unidade','95ª CIPM').strip() or '95ª CIPM','telefone':request.POST.get('telefone','').strip()})
+            elif hasattr(usuario,'policial'): usuario.policial.delete()
+            RegistroAuditoria.objects.create(usuario=request.user, acao='Cadastro/edição de usuário', objeto=usuario.username, detalhes='Nível: '+nivel)
+            messages.success(request, 'Usuário salvo com sucesso.'); return redirect('admin_cadastros')
+    dados={'username':getattr(usuario,'username',''),'first_name':getattr(usuario,'first_name',''),'last_name':getattr(usuario,'last_name',''),'email':getattr(usuario,'email',''),'matricula':getattr(getattr(usuario,'policial',None),'matricula',''),'posto_graduacao':getattr(getattr(usuario,'policial',None),'posto_graduacao',''),'unidade':getattr(getattr(usuario,'policial',None),'unidade','95ª CIPM'),'telefone':getattr(getattr(usuario,'policial',None),'telefone','')}
+    return render(request,'gestao/usuario_form.html',{'dados':dados,'niveis':ROLE_CHOICES,'nivel_atual':_usuario_nivel(usuario) if usuario else 'Policial','editando':editando})
+
+@gestao_admin_required
+def usuario_excluir(request, pk):
+    if request.method!='POST': return HttpResponseForbidden('Ação não permitida.')
+    User=get_user_model(); usuario=get_object_or_404(User,pk=pk)
+    if usuario.pk==request.user.pk or usuario.is_superuser: messages.error(request,'Não é permitido desativar sua própria conta ou um superusuário.')
+    else:
+        usuario.is_active=False; usuario.save(update_fields=['is_active'])
+        RegistroAuditoria.objects.create(usuario=request.user,acao='Desativação de usuário',objeto=usuario.username)
+        messages.success(request,'Acesso desativado; histórico preservado.')
+    return redirect('admin_cadastros')
+
 @gestao_admin_required
 def admin_cadastros(request):
     User = get_user_model()
@@ -206,8 +260,12 @@ def admin_cadastros(request):
     ]
     for nome in iniciais:
         TipoSolicitacao.objects.get_or_create(nome=nome)
+    usuarios = list(User.objects.prefetch_related("groups").order_by("username"))
+    for item in usuarios:
+        item.nivel_solis = _usuario_nivel(item)
+        item.matricula_solis = getattr(getattr(item, "policial", None), "matricula", "—")
     return render(request, "gestao/admin_cadastros.html", {
-        "usuarios": User.objects.order_by("username"),
+        "usuarios": usuarios,
         "tipos": TipoSolicitacao.objects.all(),
         "solicitacoes": Solicitacao.objects.select_related("solicitante").order_by("-data_criacao"),
     })
