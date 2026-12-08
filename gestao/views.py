@@ -1,4 +1,10 @@
+import os, re, secrets
+from datetime import timedelta
 from django.contrib import messages
+from django.contrib.auth.hashers import make_password, check_password
+from django.contrib.auth.password_validation import validate_password
+from django.core.exceptions import ValidationError
+from django.db import transaction
 from django.contrib.auth import authenticate, login, logout
 from django.contrib.auth.tokens import default_token_generator
 from django.utils.encoding import force_bytes
@@ -11,7 +17,8 @@ from django.urls import reverse
 from django.utils.http import url_has_allowed_host_and_scheme
 from django.utils import timezone
 from .forms import SolicitacaoForm, AbonoForm
-from .models import Solicitacao, Abono, Policial, RegistroAuditoria, TipoSolicitacao
+from .models import Solicitacao, Abono, Policial, RegistroAuditoria, TipoSolicitacao, CodigoRecuperacaoSenha
+from .notifications import enviar_whatsapp_modelo
 
 def login_view(request):
     """
@@ -73,6 +80,111 @@ def login_view(request):
         )
 
     return render(request, "gestao/login.html")
+
+def recuperar_senha(request):
+    """Solicita código temporário de recuperação por e-mail ou WhatsApp."""
+    if request.method == "POST":
+        identificador = request.POST.get("identificador", "").strip()
+        canal = request.POST.get("canal", "email")
+        User = get_user_model()
+        usuario = None
+        if canal == "email" and "@" in identificador:
+            usuario = User.objects.filter(email__iexact=identificador, is_active=True).first()
+        elif canal == "whatsapp":
+            numero = re.sub(r"\\D", "", identificador)
+            for policial in Policial.objects.select_related("user").filter(user__is_active=True):
+                telefone = re.sub(r"\\D", "", policial.telefone or "")
+                if numero and telefone == numero:
+                    usuario = policial.user
+                    break
+
+        # Não revela se o contato existe no cadastro.
+        if usuario:
+            contato_valido = bool(usuario.email) if canal == "email" else bool(getattr(getattr(usuario, "policial", None), "telefone", ""))
+            if contato_valido:
+                CodigoRecuperacaoSenha.objects.filter(usuario=usuario, utilizado=False).update(utilizado=True)
+                codigo = f"{secrets.randbelow(1000000):06d}"
+                registro = CodigoRecuperacaoSenha.objects.create(
+                    usuario=usuario, codigo_hash=make_password(codigo), canal=canal,
+                    expira_em=timezone.now() + timedelta(minutes=10),
+                )
+                enviado = False
+                if canal == "whatsapp":
+                    resultado = enviar_whatsapp_modelo(
+                        usuario.policial.telefone,
+                        os.getenv("BREVO_TEMPLATE_PASSWORD_RESET_ID", ""),
+                        {"code": codigo},
+                    )
+                    enviado = resultado.get("ok", False)
+                else:
+                    try:
+                        send_mail(
+                            "Código de recuperação de senha – SOLIS",
+                            f"Seu código de recuperação é {codigo}. Ele expira em 10 minutos. Não compartilhe este código.",
+                            None, [usuario.email], fail_silently=False,
+                        )
+                        enviado = True
+                    except Exception:
+                        enviado = False
+                if not enviado:
+                    registro.utilizado = True
+                    registro.save(update_fields=["utilizado"])
+                else:
+                    request.session["solis_reset_user_id"] = usuario.pk
+                    request.session["solis_reset_canal"] = canal
+        messages.info(request, "Se os dados corresponderem a uma conta ativa, enviaremos um código de recuperação para o contato cadastrado.")
+        return redirect("password_reset_code")
+    return render(request, "registration/password_reset_form.html")
+
+
+def verificar_codigo_recuperacao(request):
+    user_id = request.session.get("solis_reset_user_id")
+    canal = request.session.get("solis_reset_canal")
+    if not user_id or canal not in ("email", "whatsapp"):
+        return redirect("password_reset")
+    User = get_user_model()
+    usuario = User.objects.filter(pk=user_id, is_active=True).first()
+    if not usuario:
+        return redirect("password_reset")
+    if request.method == "POST":
+        codigo = request.POST.get("codigo", "").strip()
+        registro = CodigoRecuperacaoSenha.objects.filter(
+            usuario=usuario, canal=canal, utilizado=False,
+            expira_em__gt=timezone.now(),
+        ).first()
+        if registro and registro.tentativas < 5 and check_password(codigo, registro.codigo_hash):
+            senha = request.POST.get("nova_senha", "")
+            confirmacao = request.POST.get("confirmar_senha", "")
+            if senha != confirmacao:
+                messages.error(request, "As senhas não conferem.")
+            else:
+                try:
+                    validate_password(senha, usuario)
+                except ValidationError as exc:
+                    for erro in exc.messages:
+                        messages.error(request, erro)
+                else:
+                    with transaction.atomic():
+                        usuario.set_password(senha)
+                        usuario.save(update_fields=["password"])
+                        registro.utilizado = True
+                        registro.save(update_fields=["utilizado"])
+                        CodigoRecuperacaoSenha.objects.filter(usuario=usuario, utilizado=False).update(utilizado=True)
+                        RegistroAuditoria.objects.create(
+                            usuario=usuario, acao="Recuperação de senha",
+                            objeto=usuario.username, detalhes=f"Código validado via {canal}",
+                        )
+                    request.session.pop("solis_reset_user_id", None)
+                    request.session.pop("solis_reset_canal", None)
+                    messages.success(request, "Senha alterada. Entre com sua matrícula e a nova senha.")
+                    return redirect("login")
+        else:
+            if registro:
+                registro.tentativas += 1
+                registro.save(update_fields=["tentativas"])
+            messages.error(request, "Código inválido, expirado ou limite de tentativas atingido.")
+    return render(request, "registration/password_reset_code.html", {"canal": canal})
+
 
 def logout_view(request):
     logout(request)
