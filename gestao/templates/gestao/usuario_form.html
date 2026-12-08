@@ -10,6 +10,7 @@
 <label>Nome<input class="field" name="first_name" value="{{ dados.first_name }}"></label>
 <label>Sobrenome<input class="field" name="last_name" value="{{ dados.last_name }}"></label>
 <label>Matrícula *<input class="field" name="matricula" value="{{ dados.matricula }}" required inputmode="numeric" pattern="[0-9]{1,8}" maxlength="8" title="Somente números, máximo de 8 dígitos"></label>
+<label>Pelotão *<input class="field" name="pelotao" value="{{ dados.pelotao }}" required inputmode="numeric" pattern="[0-9]{1,2}" maxlength="2" title="Informe o número do pelotão"></label>
 <label>Posto / graduação *<select class="field" name="posto_graduacao" required><option value="">Selecione</option>{% for posto in postos %}<option value="{{ posto }}" {% if dados.posto_graduacao == posto %}selected{% endif %}>{{ posto }}</option>{% endfor %}</select></label>
 <label>Unidade / OPM<input class="field" name="unidade" value="{{ dados.unidade|default:'95ª CIPM' }}"></label>
 <label>Telefone<input class="field" name="telefone" value="{{ dados.telefone }}"></label>
