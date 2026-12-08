@@ -94,8 +94,12 @@ def recuperar_senha(request):
             usuario = User.objects.filter(email__iexact=identificador, is_active=True).first()
         elif canal == "whatsapp":
             numero = re.sub(r"\D", "", identificador)
+            if len(numero) in (10, 11):
+                numero = "55" + numero
             for policial in Policial.objects.select_related("user").filter(user__is_active=True):
                 telefone = re.sub(r"\D", "", policial.telefone or "")
+                if len(telefone) in (10, 11):
+                    telefone = "55" + telefone
                 if numero and telefone == numero:
                     usuario = policial.user
                     break
