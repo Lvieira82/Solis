@@ -611,7 +611,9 @@ def admin_cadastros(request):
     usuarios = list(User.objects.prefetch_related("groups").order_by("username"))
     for item in usuarios:
         item.nivel_solis = _usuario_nivel(item)
-        item.matricula_solis = getattr(getattr(item, "policial", None), "matricula", "—")\n        item.pelotao_solis = getattr(getattr(item, "policial", None), "pelotao", "—")\n        item.posto_solis = getattr(getattr(item, "policial", None), "posto_graduacao", "—")
+        item.matricula_solis = getattr(getattr(item, "policial", None), "matricula", "—")
+        item.pelotao_solis = getattr(getattr(item, "policial", None), "pelotao", "—")
+        item.posto_solis = getattr(getattr(item, "policial", None), "posto_graduacao", "—")
     return render(request, "gestao/admin_cadastros.html", {
         "usuarios": usuarios,
         "tipos": TipoSolicitacao.objects.all(),
