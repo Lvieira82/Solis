@@ -13,13 +13,13 @@ from django.utils.encoding import force_bytes
 from django.utils.http import urlsafe_base64_encode
 from django.contrib.auth.decorators import login_required
 from django.core.mail import send_mail
-from django.http import HttpResponse, HttpResponseForbidden
+from django.http import HttpResponse, HttpResponseForbidden, FileResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils.http import url_has_allowed_host_and_scheme
 from django.utils import timezone
 from .forms import SolicitacaoForm, AbonoForm
-from .models import Solicitacao, Abono, Policial, RegistroAuditoria, TipoSolicitacao, CodigoRecuperacaoSenha
+from .models import Solicitacao, Abono, Policial, RegistroAuditoria, TipoSolicitacao, CodigoRecuperacaoSenha, AnexoSolicitacao
 from .notifications import enviar_whatsapp_modelo, enviar_email_transacional
 
 def login_view(request):
@@ -209,45 +209,74 @@ def dashboard(request):
     })
 
 @login_required
+@login_required
 def nova_solicitacao(request):
     form = SolicitacaoForm(request.POST or None)
-    if request.method == "POST" and form.is_valid():
-        policial = Policial.objects.filter(user=request.user).first()
-        if not policial:
-            messages.error(request, "Seu usuário ainda não possui cadastro funcional vinculado. Procure a Administração.")
-            return render(request, "gestao/solicitacao_form.html", {"form": form})
-        if not policial.matricula.isdigit() or len(policial.matricula) != 8:
-            messages.error(request, "A matrícula do cadastro deve conter exatamente 8 dígitos. Procure a Administração.")
-            return render(request, "gestao/solicitacao_form.html", {"form": form})
-        if not policial.pelotao.isdigit() or not 1 <= len(policial.pelotao) <= 2:
-            messages.error(request, "O pelotão precisa estar cadastrado com 1 ou 2 dígitos. Procure a Administração.")
-            return render(request, "gestao/solicitacao_form.html", {"form": form})
+    if request.method == "POST":
+        arquivos = request.FILES.getlist("comprovantes")
+        erros_arquivo = []
+        for arquivo in arquivos:
+            if not arquivo.name.lower().endswith(".pdf"):
+                erros_arquivo.append(f"{arquivo.name}: somente arquivos PDF são aceitos.")
+            elif arquivo.size > 10 * 1024 * 1024:
+                erros_arquivo.append(f"{arquivo.name}: o limite por arquivo é 10 MB.")
+        if erros_arquivo:
+            for erro in erros_arquivo:
+                messages.error(request, erro)
+        elif form.is_valid():
+            policial = Policial.objects.filter(user=request.user).first()
+            if not policial:
+                messages.error(request, "Seu usuário ainda não possui cadastro funcional vinculado. Procure a Administração.")
+                return render(request, "gestao/solicitacao_form.html", {"form": form})
+            if not policial.matricula.isdigit() or len(policial.matricula) != 8:
+                messages.error(request, "A matrícula do cadastro deve conter exatamente 8 dígitos. Procure a Administração.")
+                return render(request, "gestao/solicitacao_form.html", {"form": form})
+            if not policial.pelotao.isdigit() or not 1 <= len(policial.pelotao) <= 2:
+                messages.error(request, "O pelotão precisa estar cadastrado com 1 ou 2 dígitos. Procure a Administração.")
+                return render(request, "gestao/solicitacao_form.html", {"form": form})
 
-        with transaction.atomic():
-            # Bloqueia a linha do usuário para evitar numeração repetida em solicitações simultâneas.
-            type(request.user).objects.select_for_update().get(pk=request.user.pk)
-            quantidade = Solicitacao.objects.filter(solicitante=request.user).count()
-            sequencial = quantidade + 1
-            agora = timezone.localtime()
-            matricula = policial.matricula
-            pelotao = policial.pelotao.zfill(2)
-            protocolo = f"{agora:%Y.%m}.{pelotao}.{sequencial:03d}.{matricula}"
-            while Solicitacao.objects.filter(protocolo=protocolo).exists():
-                sequencial += 1
+            with transaction.atomic():
+                type(request.user).objects.select_for_update().get(pk=request.user.pk)
+                quantidade = Solicitacao.objects.filter(solicitante=request.user).count()
+                sequencial = quantidade + 1
+                agora = timezone.localtime()
+                matricula = policial.matricula
+                pelotao = policial.pelotao.zfill(2)
                 protocolo = f"{agora:%Y.%m}.{pelotao}.{sequencial:03d}.{matricula}"
+                while Solicitacao.objects.filter(protocolo=protocolo).exists():
+                    sequencial += 1
+                    protocolo = f"{agora:%Y.%m}.{pelotao}.{sequencial:03d}.{matricula}"
 
-            obj = form.save(commit=False)
-            obj.solicitante = request.user
-            obj.protocolo = protocolo
-            obj.save()
-            RegistroAuditoria.objects.create(
-                usuario=request.user, acao="Criação",
-                objeto=f"Solicitação {obj.protocolo}",
-                detalhes=f"Protocolo sequencial individual: {sequencial}",
-            )
-        messages.success(request, f"Solicitação protocolada: {obj.protocolo}")
-        return redirect("dashboard")
+                obj = form.save(commit=False)
+                obj.solicitante = request.user
+                obj.protocolo = protocolo
+                obj.save()
+                for arquivo in arquivos:
+                    AnexoSolicitacao.objects.create(
+                        solicitacao=obj, arquivo=arquivo,
+                        nome_original=arquivo.name, enviado_por=request.user,
+                    )
+                RegistroAuditoria.objects.create(
+                    usuario=request.user, acao="Criação",
+                    objeto=f"Solicitação {obj.protocolo}",
+                    detalhes=f"Protocolo sequencial individual: {sequencial}; anexos PDF: {len(arquivos)}",
+                )
+            messages.success(request, f"Solicitação protocolada: {obj.protocolo}")
+            return redirect("dashboard")
     return render(request, "gestao/solicitacao_form.html", {"form": form})
+
+
+@login_required
+def baixar_anexo_solicitacao(request, pk, anexo_id):
+    anexo = get_object_or_404(AnexoSolicitacao.objects.select_related("solicitacao"), pk=anexo_id, solicitacao_id=pk)
+    solicitacao = anexo.solicitacao
+    if solicitacao.solicitante_id != request.user.pk and not request.user.is_staff:
+        return HttpResponseForbidden("Acesso não autorizado.")
+    try:
+        arquivo = anexo.arquivo.open("rb")
+    except (FileNotFoundError, OSError):
+        return HttpResponse("Arquivo não encontrado no armazenamento. Verifique o armazenamento persistente do serviço.", status=404)
+    return FileResponse(arquivo, as_attachment=True, filename=anexo.nome_original, content_type="application/pdf")
 
 @login_required
 def novo_abono(request):
