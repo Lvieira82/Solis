@@ -103,3 +103,43 @@ As seis modalidades iniciais são criadas automaticamente. A administração pod
 No computador de desenvolvimento, o backend padrão imprime o e-mail no terminal do `runserver`. Para enviar mensagens reais, configure as variáveis de SMTP do arquivo `.env.example` no ambiente do servidor. Não coloque credenciais SMTP diretamente no código nem compartilhe senhas em repositório.
 
 **Atenção:** sem SMTP configurado, a recuperação não chega à caixa de e-mail; o conteúdo de teste aparece apenas no terminal. Antes de uso institucional, valide o servidor SMTP e o endereço remetente com a equipe de infraestrutura.
+
+
+## Publicação no Render (ambiente de demonstração)
+
+O projeto foi preparado para executar como Django Web Service no Render, com PostgreSQL e WhiteNoise.
+
+### Configuração do Web Service
+- Repositório: `https://github.com/Lvieira82/Solis`
+- Branch: `main`
+- Root Directory: deixar em branco se `manage.py` estiver na raiz do repositório
+- Runtime: `Python`
+- Build Command: `./build.sh`
+- Start Command: `gunicorn config.wsgi:application --bind 0.0.0.0:$PORT`
+
+### Banco de dados
+Crie um PostgreSQL no Render e conecte-o ao Web Service usando a variável `DATABASE_URL` com a **Internal Database URL**. Prefira a mesma região para o serviço e o banco.
+
+### Variáveis de ambiente do Web Service
+- `RENDER` = `true`
+- `DEBUG` = `False`
+- `SECRET_KEY` = gerar um valor longo e aleatório no Render
+- `DATABASE_URL` = Internal Database URL do PostgreSQL
+- `ALLOWED_HOSTS` = hostname do serviço, se necessário; o hostname `onrender.com` também é adicionado automaticamente pelo Render
+- `CSRF_TRUSTED_ORIGINS` = URL HTTPS completa do serviço, por exemplo `https://nome-do-servico.onrender.com`
+- `EMAIL_HOST`, `EMAIL_PORT`, `EMAIL_USE_TLS`, `EMAIL_HOST_USER`, `EMAIL_HOST_PASSWORD`, `DEFAULT_FROM_EMAIL` = configurar apenas quando houver provedor de e-mail habilitado
+
+### Importante sobre o banco gratuito
+O PostgreSQL gratuito do Render expira após 30 dias e, depois do prazo de tolerância, os dados são excluídos. Use-o somente para demonstração descartável. Para armazenar solicitações reais, escolha um banco pago com política de backup adequada.
+
+### Importante sobre e-mail
+Serviços Web gratuitos do Render não permitem saída SMTP nas portas 25, 465 e 587. Para recuperação de senha e notificações em produção, use um provedor de e-mail com API HTTPS ou um plano/serviço cuja política permita o método de envio escolhido.
+
+### Primeiro acesso administrativo
+Depois que o deploy estiver concluído, crie um superusuário pelo Shell do serviço (ou por um comando administrativo seguro):
+`python manage.py createsuperuser`
+
+Cadastre cada conta com um registro `Policial` vinculado e matrícula única antes de liberar o acesso por matrícula.
+
+### Aviso de uso
+Esta publicação serve para validação técnica/demonstração. O README já registra funcionalidades ainda não finalizadas, como assinatura Gov.br, tramitação e permissões completas. Não utilize dados pessoais, documentos funcionais ou solicitações reais até concluir os controles de acesso, auditoria, política de retenção, e-mail e validação institucional.
