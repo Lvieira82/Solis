@@ -1,24 +1,21 @@
 {% extends 'gestao/base.html' %}
 {% block content %}
 <a class="back" href="{% url 'admin_cadastros' %}">← Voltar à administração</a>
-<div class="page-heading"><div class="eyebrow">GESTÃO DE ACESSOS</div><h1>{% if editando %}Editar usuário{% else %}Cadastrar usuário{% endif %}</h1><p class="muted">Cadastre os dados funcionais e defina o nível de acesso ao SOLIS.</p></div>
+<div class="page-heading"><div class="eyebrow">GESTÃO DE ACESSOS</div><h1>{% if editando %}Editar cadastro{% else %}Cadastrar policial{% endif %}</h1><p class="muted">Informe os dados funcionais. A matrícula será utilizada automaticamente como usuário de acesso.</p></div>
 <form method="post" class="panel user-form">{% csrf_token %}
-<h2>Identificação</h2>
+<h2>Identificação funcional</h2>
 <div class="form-grid">
-<label>Nome de usuário *<input class="field" name="username" required value="{{ dados.username }}" autocomplete="off"></label>
-<label>E-mail institucional *<input class="field" type="email" name="email" value="{{ dados.email }}" required autocomplete="email"><small class="muted">Este e-mail ficará vinculado ao cadastro da matrícula informada.</small></label>
-<label>Nome<input class="field" name="first_name" value="{{ dados.first_name }}"></label>
-<label>Sobrenome<input class="field" name="last_name" value="{{ dados.last_name }}"></label>
-<label>Matrícula *<input class="field" name="matricula" value="{{ dados.matricula }}" required inputmode="numeric" pattern="[0-9]{8}" minlength="8" maxlength="8" title="Informe os 8 dígitos da matrícula"></label>
+<label>Matrícula *<input class="field" name="matricula" value="{{ dados.matricula }}" required inputmode="numeric" pattern="[0-9]{8}" minlength="8" maxlength="8" title="Informe os 8 dígitos da matrícula"><small class="muted">Será também o login do policial.</small></label>
 <label>Pelotão *<input class="field" name="pelotao" value="{{ dados.pelotao }}" required inputmode="numeric" pattern="[0-9]{1,2}" maxlength="2" title="Informe o número do pelotão"></label>
 <label>Posto / graduação *<select class="field" name="posto_graduacao" required><option value="">Selecione</option>{% for posto in postos %}<option value="{{ posto }}" {% if dados.posto_graduacao == posto %}selected{% endif %}>{{ posto }}</option>{% endfor %}</select></label>
+<label>E-mail institucional *<input class="field" type="email" name="email" value="{{ dados.email }}" required autocomplete="email"></label>
 <label>Unidade / OPM<input class="field" name="unidade" value="{{ dados.unidade|default:'95ª CIPM' }}"></label>
 <label>Telefone<input class="field" name="telefone" value="{{ dados.telefone }}"></label>
 </div>
 <div class="user-level"><h2>Nível de acesso *</h2><p class="muted">O nível define as funcionalidades disponíveis para a conta.</p>
 <select class="field" name="nivel" required>{% for valor, rotulo in niveis %}<option value="{{ valor }}" {% if nivel_atual == valor %}selected{% endif %}>{{ rotulo }}</option>{% endfor %}</select>
 </div>
-<div class="user-level"><h2>Definição de senha</h2><p class="muted">{% if editando %}A senha atual será mantida. Para alterá-la, utilize o procedimento de recuperação de senha.{% else %}Após salvar o cadastro, o policial receberá no e-mail informado um link individual e temporário para criar sua própria senha.{% endif %} Por segurança, o SOLIS nunca envia senhas em texto pelo e-mail.</p></div>
-<div class="form-actions"><a class="btn secondary" href="{% url 'admin_cadastros' %}">Cancelar</a><button class="btn primary" type="submit">Salvar usuário</button></div>
+<div class="user-level"><h2>Senha</h2><p class="muted">{% if editando %}A senha atual será mantida. Para alterá-la, utilize a recuperação de senha.{% else %}Após salvar, o policial receberá um link individual no e-mail para criar sua senha.{% endif %} O acesso será feito com matrícula e senha.</p></div>
+<div class="form-actions"><a class="btn secondary" href="{% url 'admin_cadastros' %}">Cancelar</a><button class="btn primary" type="submit">Salvar cadastro</button></div>
 </form>
 {% endblock %}
