@@ -11,18 +11,25 @@ from .forms import SolicitacaoForm, AbonoForm
 from .models import Solicitacao, Abono, Policial, RegistroAuditoria
 
 def login_view(request):
-    """Autentica exclusivamente pela matrícula vinculada ao cadastro do policial."""
+    """
+    Autentica policiais pela matrícula e permite que superusuários sem
+    cadastro na tabela Policial entrem usando o username administrativo.
+    """
     if request.user.is_authenticated:
         return redirect("dashboard")
+
     if request.method == "POST":
-        matricula = request.POST.get("matricula", "").strip()
+        identificador = request.POST.get("matricula", "").strip()
         password = request.POST.get("password", "")
+        user = None
+        tipo_login = "matrícula"
+
+        # Fluxo normal: matrícula vinculada a um usuário ativo.
         policial = Policial.objects.select_related("user").filter(
-            matricula__iexact=matricula,
+            matricula__iexact=identificador,
             user__is_active=True,
         ).first()
 
-        user = None
         if policial:
             user = authenticate(
                 request,
@@ -30,12 +37,24 @@ def login_view(request):
                 password=password,
             )
 
+        # Acesso administrativo: superusuário pode usar seu username
+        # no campo identificado como "Matrícula", mesmo sem vínculo Policial.
+        if user is None and identificador:
+            usuario_admin = authenticate(
+                request,
+                username=identificador,
+                password=password,
+            )
+            if usuario_admin and usuario_admin.is_active and usuario_admin.is_superuser:
+                user = usuario_admin
+                tipo_login = "username administrativo"
+
         if user:
             login(request, user)
             RegistroAuditoria.objects.create(
                 usuario=user,
                 acao="Acesso ao SOLIS",
-                objeto=f"Login por matrícula {matricula}",
+                objeto=f"Login por {tipo_login}: {identificador}",
             )
             destino = request.GET.get("next", "")
             if destino and url_has_allowed_host_and_scheme(
@@ -44,7 +63,12 @@ def login_view(request):
                 return redirect(destino)
             return redirect("dashboard")
 
-        messages.error(request, "Matrícula ou senha inválida. Verifique seus dados ou utilize 'Esqueci minha senha'.")
+        messages.error(
+            request,
+            "Matrícula/usuário ou senha inválida. Policiais devem usar a matrícula; "
+            "superusuários podem usar o username administrativo.",
+        )
+
     return render(request, "gestao/login.html")
 
 def logout_view(request):
