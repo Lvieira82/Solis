@@ -7,10 +7,10 @@ from django.db import migrations, models
 
 def criar_tabela_se_necessario(apps, schema_editor):
     """
-    Cria a tabela somente se ela ainda não existir no banco.
+    Cria a tabela somente se ela ainda não existir.
 
-    Alguns bancos do SOLIS já possuem essa tabela, embora a migração
-    correspondente não esteja registrada em django_migrations.
+    Esta função é executada depois de CreateModel atualizar o estado
+    histórico da migração, portanto o modelo já estará disponível em apps.
     """
     CodigoRecuperacaoSenha = apps.get_model("gestao", "CodigoRecuperacaoSenha")
     tabela = CodigoRecuperacaoSenha._meta.db_table
@@ -28,12 +28,7 @@ class Migration(migrations.Migration):
 
     operations = [
         migrations.SeparateDatabaseAndState(
-            database_operations=[
-                migrations.RunPython(
-                    criar_tabela_se_necessario,
-                    migrations.RunPython.noop,
-                ),
-            ],
+            database_operations=[],
             state_operations=[
                 migrations.CreateModel(
                     name="CodigoRecuperacaoSenha",
@@ -50,5 +45,9 @@ class Migration(migrations.Migration):
                     options={"ordering": ["-criado_em"]},
                 ),
             ],
+        ),
+        migrations.RunPython(
+            criar_tabela_se_necessario,
+            migrations.RunPython.noop,
         ),
     ]
