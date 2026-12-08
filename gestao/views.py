@@ -396,11 +396,12 @@ def _salvar_usuario(request, usuario=None):
     from django.contrib.auth.models import Group
     User = get_user_model(); editando = usuario is not None
     if request.method == 'POST':
-        username=request.POST.get('username','').strip(); nivel=request.POST.get('nivel',''); matricula=request.POST.get('matricula','').strip(); email=request.POST.get('email','').strip()
+        username=request.POST.get('username','').strip(); nivel=request.POST.get('nivel',''); matricula=request.POST.get('matricula','').strip(); pelotao=request.POST.get('pelotao','').strip(); email=request.POST.get('email','').strip()
         erros=[]
         if not username: erros.append('Informe o nome de usuário.')
         if not email: erros.append('O e-mail é obrigatório e ficará vinculado ao cadastro da matrícula.')
-        if not matricula or not matricula.isdigit() or len(matricula)>8: erros.append('A matrícula deve conter somente números e no máximo 8 dígitos.')
+        if not matricula or not matricula.isdigit() or len(matricula)!=8: erros.append('A matrícula deve conter exatamente 8 dígitos.')
+        if not pelotao.isdigit() or not 1 <= len(pelotao) <= 2: erros.append('Informe o pelotão com 1 ou 2 dígitos.')
         posto=request.POST.get('posto_graduacao','').strip()
         postos=['AL SD','SD','CB','SGT','SUBTEN','AL OF','ASP','TEN','CAP','MAJ','TEN CEL','CEL']
         if posto not in postos: erros.append('Selecione um posto ou graduação válido.')
@@ -420,7 +421,7 @@ def _salvar_usuario(request, usuario=None):
             if not usuario.is_superuser:
                 grupo,_=Group.objects.get_or_create(name=nivel); usuario.groups.clear(); usuario.groups.add(grupo)
             if matricula:
-                Policial.objects.update_or_create(user=usuario, defaults={'matricula':matricula,'posto_graduacao':posto,'unidade':request.POST.get('unidade','95ª CIPM').strip() or '95ª CIPM','telefone':request.POST.get('telefone','').strip()})
+                Policial.objects.update_or_create(user=usuario, defaults={'matricula':matricula,'pelotao':pelotao.zfill(2),'posto_graduacao':posto,'unidade':request.POST.get('unidade','95ª CIPM').strip() or '95ª CIPM','telefone':request.POST.get('telefone','').strip()})
             elif hasattr(usuario,'policial'): usuario.policial.delete()
             RegistroAuditoria.objects.create(usuario=request.user, acao='Cadastro/edição de usuário', objeto=usuario.username, detalhes='Nível: '+nivel)
             if not editando:
@@ -445,7 +446,7 @@ def _salvar_usuario(request, usuario=None):
             else:
                 messages.success(request, 'Dados do usuário atualizados com sucesso.')
             return redirect('admin_cadastros')
-    dados={'username':getattr(usuario,'username',''),'first_name':getattr(usuario,'first_name',''),'last_name':getattr(usuario,'last_name',''),'email':getattr(usuario,'email',''),'matricula':getattr(getattr(usuario,'policial',None),'matricula',''),'posto_graduacao':getattr(getattr(usuario,'policial',None),'posto_graduacao',''),'unidade':getattr(getattr(usuario,'policial',None),'unidade','95ª CIPM'),'telefone':getattr(getattr(usuario,'policial',None),'telefone','')}
+    dados={'username':getattr(usuario,'username',''),'first_name':getattr(usuario,'first_name',''),'last_name':getattr(usuario,'last_name',''),'email':getattr(usuario,'email',''),'matricula':getattr(getattr(usuario,'policial',None),'matricula',''),'pelotao':getattr(getattr(usuario,'policial',None),'pelotao',''),'posto_graduacao':getattr(getattr(usuario,'policial',None),'posto_graduacao',''),'unidade':getattr(getattr(usuario,'policial',None),'unidade','95ª CIPM'),'telefone':getattr(getattr(usuario,'policial',None),'telefone','')}
     return render(request,'gestao/usuario_form.html',{'dados':dados,'niveis':ROLE_CHOICES,'postos':['AL SD','SD','CB','SGT','SUBTEN','AL OF','ASP','TEN','CAP','MAJ','TEN CEL','CEL'],'nivel_atual':_usuario_nivel(usuario) if usuario else 'Policial','editando':editando})
 
 @gestao_admin_required
