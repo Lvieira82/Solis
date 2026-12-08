@@ -8,7 +8,7 @@ from django.urls import reverse
 from django.utils.http import url_has_allowed_host_and_scheme
 from django.utils import timezone
 from .forms import SolicitacaoForm, AbonoForm
-from .models import Solicitacao, Abono, Policial, RegistroAuditoria
+from .models import Solicitacao, Abono, Policial, RegistroAuditoria, TipoSolicitacao
 
 def login_view(request):
     """
