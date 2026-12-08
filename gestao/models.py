@@ -43,7 +43,7 @@ class Solicitacao(models.Model):
     parecer_subcomandante = models.TextField(blank=True)
     decisao_comandante = models.TextField(blank=True)
     def __str__(self):
-        return f"{self.get_tipo_display()} - {self.protocolo}"
+        return f"{self.tipo} - {self.protocolo}"
 
 class Abono(models.Model):
     protocolo = models.UUIDField(default=uuid.uuid4, editable=False, unique=True)
