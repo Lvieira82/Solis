@@ -1,1 +1,16 @@
-{% extends 'gestao/base.html' %}{% block content %}<a class="back" href="{% url 'dashboard' %}">← Voltar ao painel</a><section class="panel"><div class="eyebrow">DETALHES DA SOLICITAÇÃO</div><h1>{{ obj.get_tipo_display }}</h1><p class="muted">Protocolo {{ obj.protocolo }}</p><div class="detail"><b>Solicitante</b><span>{{ obj.solicitante.get_full_name|default:obj.solicitante.username }}</span><b>Data</b><span>{{ obj.data_criacao|date:"d/m/Y H:i" }}</span><b>Situação</b><span>{{ obj.get_etapa_display }}</span><b>Descrição</b><span>{{ obj.descricao|linebreaksbr }}</span></div><a class="btn primary" href="{% url 'pdf_solicitacao' obj.pk %}">Gerar PDF</a></section>{% endblock %}
+{% extends 'gestao/base.html' %}
+{% block content %}
+<a class="back" href="{% url 'dashboard' %}">← Voltar ao painel</a>
+<section class="panel">
+<div class="eyebrow">DETALHES DA SOLICITAÇÃO</div><h1>{{ obj.tipo }}</h1>
+<p class="muted">Protocolo {{ obj.protocolo }}</p>
+<div class="detail"><b>Solicitante</b><span>{{ obj.solicitante.get_full_name|default:obj.solicitante.username }}</span><b>Data</b><span>{{ obj.data_criacao|date:"d/m/Y H:i" }}</span><b>Situação</b><span>{{ obj.get_etapa_display }}</span><b>Descrição</b><span>{{ obj.descricao|linebreaksbr }}</span></div>
+<h3>Comprovantes anexados</h3>
+{% with anexos=obj.anexos.all %}
+{% if anexos %}
+<ul>{% for anexo in anexos %}<li><a href="{% url 'baixar_anexo_solicitacao' obj.pk anexo.pk %}">{{ anexo.nome_original }}</a> — {{ anexo.enviado_em|date:"d/m/Y H:i" }}</li>{% endfor %}</ul>
+{% else %}<p class="muted">Nenhum comprovante foi anexado. O envio é opcional.</p>{% endif %}
+{% endwith %}
+<a class="btn primary" href="{% url 'pdf_solicitacao' obj.pk %}">Gerar PDF da solicitação</a>
+</section>
+{% endblock %}
