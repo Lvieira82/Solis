@@ -84,6 +84,8 @@ def login_view(request):
 def recuperar_senha(request):
     """Solicita código temporário de recuperação por e-mail ou WhatsApp."""
     if request.method == "POST":
+        request.session.pop("solis_reset_user_id", None)
+        request.session.pop("solis_reset_canal", None)
         identificador = request.POST.get("identificador", "").strip()
         canal = request.POST.get("canal", "email")
         User = get_user_model()
@@ -101,7 +103,9 @@ def recuperar_senha(request):
         # Não revela se o contato existe no cadastro.
         if usuario:
             contato_valido = bool(usuario.email) if canal == "email" else bool(getattr(getattr(usuario, "policial", None), "telefone", ""))
-            if contato_valido:
+            limite = timezone.now() - timedelta(minutes=15)
+            envios_recent = CodigoRecuperacaoSenha.objects.filter(usuario=usuario, criado_em__gte=limite).count()
+            if contato_valido and envios_recent < 3:
                 CodigoRecuperacaoSenha.objects.filter(usuario=usuario, utilizado=False).update(utilizado=True)
                 codigo = f"{secrets.randbelow(1000000):06d}"
                 registro = CodigoRecuperacaoSenha.objects.create(
