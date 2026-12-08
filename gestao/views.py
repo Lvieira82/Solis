@@ -369,7 +369,7 @@ def pdf_solicitacao(request, pk):
         tipo = texto_pdf(obj.tipo or "Não informado")
         etapa = texto_pdf(obj.get_etapa_display())
         descricao_original = texto_pdf(obj.descricao or "")
-        descricao = escape(descricao_original).replace("\\r\\n", "\\n").replace("\\r", "\\n").replace("\\n", "<br/>")
+        descricao = escape(descricao_original).replace("\\r\n", "\n").replace("\\r", "\n").replace("\n", "<br/>")
         anexos = ", ".join(texto_pdf(a.nome_original) for a in obj.anexos.all())
         anexos = escape(anexos or "Nenhum documento anexado.")
 
@@ -544,12 +544,12 @@ def _salvar_usuario(request, usuario=None):
                 )
                 assunto = "Ative seu acesso ao SOLIS – 95ª CIPM"
                 corpo = (
-                    f"Prezado(a),\\n\\n"
+                    f"Prezado(a),\n\n"
                     "Seu cadastro no SOLIS foi realizado. Para definir sua senha pessoal e ativar o acesso, "
-                    "acesse o link individual abaixo.\\n\\n"
-                    f"{link}\\n\\n"
+                    "acesse o link individual abaixo.\n\n"
+                    f"{link}\n\n"
                     "Por segurança, sua senha não é enviada por e-mail. O link é individual e temporário. "
-                    "Se não solicitou este cadastro, entre em contato com a Administração da 95ª CIPM.\\n\\n"
+                    "Se não solicitou este cadastro, entre em contato com a Administração da 95ª CIPM.\n\n"
                     "SOLIS – 95ª CIPM"
                 )
                 try:
@@ -630,11 +630,11 @@ def reenviar_convite_ativacao(request, pk):
         reverse("password_reset_confirm", kwargs={"uidb64": uid, "token": token})
     )
     corpo = (
-        "Seu acesso ao SOLIS – 95ª CIPM está aguardando ativação.\\n\\n"
-        f"Seu login é a matrícula: {getattr(getattr(usuario, 'policial', None), 'matricula', usuario.username)}.\\n\\n"
-        "Para criar sua senha pessoal, acesse o link individual abaixo:\\n"
-        f"{link}\\n\\n"
-        "Por segurança, não compartilhe este link.\\n\\nSOLIS – 95ª CIPM"
+        "Seu acesso ao SOLIS – 95ª CIPM está aguardando ativação.\n\n"
+        f"Seu login é a matrícula: {getattr(getattr(usuario, 'policial', None), 'matricula', usuario.username)}.\n\n"
+        "Para criar sua senha pessoal, acesse o link individual abaixo:\n"
+        f"{link}\n\n"
+        "Por segurança, não compartilhe este link.\n\nSOLIS – 95ª CIPM"
     )
     try:
         enviado = send_mail(
