@@ -13,6 +13,7 @@ urlpatterns = [
     path("solicitacoes/nova/", views.nova_solicitacao, name="nova_solicitacao"),
     path("solicitacoes/<int:pk>/", views.detalhe_solicitacao, name="detalhe_solicitacao"),
     path("solicitacoes/<int:pk>/pdf/", views.pdf_solicitacao, name="pdf_solicitacao"),
+    path("solicitacoes/<int:pk>/anexos/<int:anexo_id>/", views.baixar_anexo_solicitacao, name="baixar_anexo_solicitacao"),
     path("abonos/novo/", views.novo_abono, name="novo_abono"),
     path("abonos/aceite/<uuid:token>/", views.aceitar_abono, name="aceitar_abono"),
 ]
