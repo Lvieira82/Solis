@@ -220,6 +220,13 @@ def nova_solicitacao(request):
                 erros_arquivo.append(f"{arquivo.name}: somente arquivos PDF são aceitos.")
             elif arquivo.size > 10 * 1024 * 1024:
                 erros_arquivo.append(f"{arquivo.name}: o limite por arquivo é 10 MB.")
+            else:
+                cabecalho = arquivo.read(5)
+                arquivo.seek(0)
+                if cabecalho != b"%PDF-":
+                    erros_arquivo.append(f"{arquivo.name}: o conteúdo não parece ser um PDF válido.")
+        if len(arquivos) > 5:
+            erros_arquivo.append("É permitido anexar no máximo 5 comprovantes por solicitação.")
         if erros_arquivo:
             for erro in erros_arquivo:
                 messages.error(request, erro)
@@ -324,6 +331,7 @@ def detalhe_solicitacao(request, pk):
         return HttpResponseForbidden("Acesso não autorizado.")
     return render(request, "gestao/detalhe_solicitacao.html", {"obj": obj})
 
+@login_required
 @login_required
 def pdf_solicitacao(request, pk):
     """Gera o PDF da solicitação; o protocolo institucional é impresso integralmente."""
