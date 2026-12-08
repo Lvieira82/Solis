@@ -1,3 +1,5 @@
+import logging
+logger = logging.getLogger(__name__)
 import os, re, secrets
 from datetime import timedelta
 from django.contrib import messages
@@ -295,36 +297,70 @@ def detalhe_solicitacao(request, pk):
 
 @login_required
 def pdf_solicitacao(request, pk):
-    obj = get_object_or_404(Solicitacao, pk=pk)
-    if obj.solicitante != request.user and not request.user.is_staff:
+    """Gera o PDF da solicitação; o protocolo institucional é impresso integralmente."""
+    obj = get_object_or_404(Solicitacao.objects.select_related("solicitante"), pk=pk)
+    if obj.solicitante_id != request.user.pk and not request.user.is_staff:
         return HttpResponseForbidden("Acesso não autorizado.")
-    from reportlab.lib.pagesizes import A4
-    from reportlab.platypus import SimpleDocTemplate, Paragraph, Spacer
-    from reportlab.lib.styles import getSampleStyleSheet, ParagraphStyle
-    from reportlab.lib import colors
-    from io import BytesIO
-    buffer = BytesIO()
-    doc = SimpleDocTemplate(buffer, pagesize=A4, rightMargin=42, leftMargin=42, topMargin=42, bottomMargin=42)
+
+    try:
+        from io import BytesIO
+        from xml.sax.saxutils import escape
+        from reportlab.lib.enums import TA_CENTER, TA_JUSTIFY
+        from reportlab.lib.pagesizes import A4
+        from reportlab.lib.styles import getSampleStyleSheet, ParagraphStyle
+        from reportlab.lib.units import mm
+        from reportlab.platypus import SimpleDocTemplate, Paragraph, Spacer, HRFlowable
+    except ImportError:
+        return HttpResponse("Biblioteca de geração de PDF indisponível no servidor.", status=503)
+
+    policial = Policial.objects.filter(user=obj.solicitante).first()
+    matricula = policial.matricula if policial else "Não cadastrada"
+    protocolo = obj.protocolo
+    nome = obj.solicitante.get_full_name() or obj.solicitante.get_username()
+    tipo = obj.tipo or "Não informado"
+
     styles = getSampleStyleSheet()
+    styles.add(ParagraphStyle(name="SOLISCabecalho", parent=styles["Title"], fontName="Helvetica-Bold", fontSize=14, leading=18, alignment=TA_CENTER, spaceAfter=5))
+    styles.add(ParagraphStyle(name="SOLISSub", parent=styles["Normal"], fontName="Helvetica-Bold", fontSize=10, leading=14, alignment=TA_CENTER, spaceAfter=3))
+    styles.add(ParagraphStyle(name="SOLISCorpo", parent=styles["BodyText"], fontName="Helvetica", fontSize=10, leading=16, alignment=TA_JUSTIFY, spaceAfter=8))
+    styles.add(ParagraphStyle(name="SOLISProtocolo", parent=styles["Normal"], fontName="Helvetica-Bold", fontSize=11, leading=16, spaceAfter=8))
+
+    buffer = BytesIO()
+    doc = SimpleDocTemplate(buffer, pagesize=A4, rightMargin=22*mm, leftMargin=22*mm, topMargin=20*mm, bottomMargin=20*mm, title=f"Solicitação {protocolo}", author="SOLIS - 95ª CIPM")
+    descricao = escape(obj.descricao or "").replace("\r\n", "\n").replace("\r", "\n").replace("\n", "<br/>")
     story = [
-        Paragraph("<b>POLÍCIA MILITAR DA BAHIA</b>", styles["Title"]),
-        Paragraph("<b>COMANDO DE POLICIAMENTO DA REGIÃO LITORAL NORTE</b>", styles["Heading2"]),
-        Paragraph("<b>95ª CIPM / CATU</b>", styles["Heading2"]), Spacer(1, 22),
-        Paragraph(f"<b>DE:</b> {obj.solicitante.get_full_name() or obj.solicitante.username}", styles["Normal"]),
-        Paragraph(f"<b>MATRÍCULA:</b> {getattr(getattr(obj.solicitante, 'policial', None), 'matricula', 'Não cadastrada')}", styles["Normal"]),
+        Paragraph("POLÍCIA MILITAR DA BAHIA", styles["SOLISCabecalho"]),
+        Paragraph("COMANDO DE POLICIAMENTO DA REGIÃO LITORAL NORTE", styles["SOLISSub"]),
+        Paragraph("95ª CIPM / CATU", styles["SOLISSub"]),
+        Spacer(1, 12),
+        HRFlowable(width="100%", thickness=1, color="#907c64"),
+        Spacer(1, 16),
+        Paragraph(f"PROTOCOLO: {escape(protocolo)}", styles["SOLISProtocolo"]),
+        Paragraph(f"<b>DE:</b> {escape(nome)}", styles["Normal"]),
+        Paragraph(f"<b>MATRÍCULA:</b> {escape(matricula)}", styles["Normal"]),
         Paragraph("<b>AO:</b> Maj PM Cmt da 95ª CIPM", styles["Normal"]),
-        Paragraph(f"<b>ASSUNTO:</b> {obj.get_tipo_display()}", styles["Normal"]), Spacer(1, 18),
-        Paragraph("Senhor Comandante,", styles["Normal"]), Spacer(1, 10),
-        Paragraph(obj.descricao.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace("\n", "<br/>"), styles["Normal"]),
-        Spacer(1, 24), Paragraph("Catu, ____ de __________________ de ______.", styles["Normal"]),
-        Spacer(1, 24), Paragraph("Respeitosamente,", styles["Normal"]), Spacer(1, 38),
+        Paragraph(f"<b>ASSUNTO:</b> {escape(tipo)}", styles["Normal"]),
+        Spacer(1, 18),
+        Paragraph("Senhor Comandante,", styles["Normal"]),
+        Spacer(1, 10),
+        Paragraph(descricao, styles["SOLISCorpo"]),
+        Spacer(1, 24),
+        Paragraph("Catu, ____ de __________________ de ______.", styles["Normal"]),
+        Spacer(1, 24),
+        Paragraph("Respeitosamente,", styles["Normal"]),
+        Spacer(1, 38),
         Paragraph("____________________________________<br/>Assinatura eletrônica pendente de integração", styles["Normal"]),
-        Spacer(1, 26), Paragraph(f"Protocolo: {obj.protocolo}", styles["Normal"]),
-        Paragraph(f"Status: {obj.get_etapa_display()}", styles["Normal"]),
+        Spacer(1, 20),
+        Paragraph(f"<b>Situação:</b> {escape(obj.get_etapa_display())}", styles["Normal"]),
     ]
-    doc.build(story)
+    try:
+        doc.build(story)
+    except Exception:
+        logger.exception("Erro ao gerar PDF da solicitação %s", obj.pk)
+        return HttpResponse("Não foi possível gerar o PDF desta solicitação. O erro foi registrado para análise.", status=500)
+
     response = HttpResponse(buffer.getvalue(), content_type="application/pdf")
-    response["Content-Disposition"] = f'attachment; filename="solicitacao_{str(obj.protocolo)[:8]}.pdf"'
+    response["Content-Disposition"] = f'attachment; filename="SOLIS_{protocolo.replace(".", "_")}.pdf"'
     return response
 
 
