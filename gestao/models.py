@@ -81,3 +81,20 @@ class TipoSolicitacao(models.Model):
 
     def __str__(self):
         return self.nome
+
+
+class CodigoRecuperacaoSenha(models.Model):
+    CANAIS = [("email", "E-mail"), ("whatsapp", "WhatsApp")]
+    usuario = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="codigos_recuperacao")
+    codigo_hash = models.CharField(max_length=128)
+    canal = models.CharField(max_length=12, choices=CANAIS)
+    criado_em = models.DateTimeField(default=timezone.now)
+    expira_em = models.DateTimeField()
+    tentativas = models.PositiveSmallIntegerField(default=0)
+    utilizado = models.BooleanField(default=False)
+
+    class Meta:
+        ordering = ["-criado_em"]
+
+    def __str__(self):
+        return f"Recuperação de senha de {self.usuario_id} ({self.canal})"
