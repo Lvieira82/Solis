@@ -23,6 +23,7 @@ ETAPAS = [
 class Policial(models.Model):
     user = models.OneToOneField(settings.AUTH_USER_MODEL, on_delete=models.CASCADE)
     matricula = models.CharField(max_length=30, unique=True)
+    pelotao = models.CharField(max_length=2, default="00")
     posto_graduacao = models.CharField(max_length=80, blank=True)
     unidade = models.CharField(max_length=120, default="95ª CIPM")
     telefone = models.CharField(max_length=30, blank=True)
@@ -30,7 +31,7 @@ class Policial(models.Model):
         return f"{self.user.get_full_name()} ({self.matricula})"
 
 class Solicitacao(models.Model):
-    protocolo = models.UUIDField(default=uuid.uuid4, editable=False, unique=True)
+    protocolo = models.CharField(max_length=40, unique=True, editable=False)
     solicitante = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)
     # O tipo é dinâmico: seu nome vem do cadastro TipoSolicitacao.
     # Não usar choices fixas aqui, pois isso rejeita modalidades cadastradas no sistema.
