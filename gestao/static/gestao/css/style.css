@@ -2,3 +2,12 @@
 .danger{background:#f6e7e5;color:#8c3028}.small{padding:7px 10px;font-size:11px}.table-wrap form{margin:0}
 
 .user-actions{display:flex;gap:7px;align-items:center;flex-wrap:wrap}.user-actions form{margin:0}.user-form{max-width:900px}.user-form h2{margin-bottom:12px}.user-level{margin-top:22px;padding-top:18px;border-top:1px solid var(--line)}.user-level .muted{font-size:12px;margin:0 0 8px}.user-form .form-actions{margin-top:28px}
+
+.profile-shortcut{display:flex;flex-direction:column;align-items:center;gap:5px;text-decoration:none;color:var(--brown);font-size:12px;font-weight:700}
+.avatar-photo{width:58px;height:58px;border-radius:50%;object-fit:cover;border:2px solid var(--line);display:block}
+.profile-panel{max-width:760px}
+.profile-preview{display:flex;align-items:center;gap:16px;margin-bottom:28px}
+.profile-photo-large,.profile-photo-placeholder{width:88px;height:88px;border-radius:50%;object-fit:cover;border:2px solid var(--line)}
+.profile-photo-placeholder{display:grid;place-items:center;background:#eee5d5;color:var(--brown);font-size:30px;font-weight:800}
+.profile-divider{border-top:1px solid var(--line);margin:26px 0}
+@media(max-width:700px){.profile-preview{align-items:center}.profile-panel{padding:18px}}
