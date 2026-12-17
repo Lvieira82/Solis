@@ -234,8 +234,6 @@ def perfil(request):
                 erros.append("Envie uma foto JPG, PNG ou WEBP.")
             if foto.size > 5 * 1024 * 1024:
                 erros.append("A foto deve ter no máximo 5 MB.")
-            if not policial:
-                erros.append("Esta conta não possui cadastro funcional para armazenar foto.")
         if erros:
             for erro in erros:
                 messages.error(request, erro)
