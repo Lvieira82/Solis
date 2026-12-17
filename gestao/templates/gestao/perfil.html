@@ -7,7 +7,7 @@
 </div>
 <div class="panel profile-panel">
   <div class="profile-preview">
-    {% if policial and policial.foto %}<img class="profile-photo-large" src="{{ policial.foto.url }}" alt="Foto do perfil">
+    {% if perfil_usuario and perfil_usuario.foto %}<img class="profile-photo-large" src="{{ perfil_usuario.foto.url }}" alt="Foto do perfil">
     {% else %}<div class="profile-photo-placeholder">{{ user.username|slice:":1"|upper }}</div>{% endif %}
     <div><strong>{{ user.get_full_name|default:user.username }}</strong><div class="muted">{% if policial %}{{ policial.posto_graduacao }} · Matrícula {{ policial.matricula }}{% else %}Conta administrativa{% endif %}</div></div>
   </div>
@@ -15,7 +15,12 @@
     {% csrf_token %}
     <h2>Dados pessoais</h2>
     <label>E-mail<input class="field" type="email" name="email" value="{{ user.email }}" autocomplete="email"></label>
-    {% if policial %}<label>Foto de perfil<input class="field" type="file" name="foto" accept=".jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp"><small class="muted">JPG, PNG ou WEBP · máximo 5 MB.</small></label>{% endif %}
+    <div class="photo-upload">
+      <label class="change-photo-button" for="id_foto">Alterar foto</label>
+      <input id="id_foto" class="photo-file-input" type="file" name="foto" accept=".jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp">
+      <span id="foto-selecionada" class="muted">Nenhum arquivo selecionado</span>
+      <small class="muted">JPG, PNG ou WEBP · máximo 5 MB. Depois de escolher, clique em Salvar alterações.</small>
+    </div>
     <div class="profile-divider"></div>
     <h2>Alterar senha</h2>
     <label>Senha atual<input class="field" type="password" name="senha_atual" autocomplete="current-password"></label>
@@ -25,5 +30,10 @@
     </div>
     <div class="form-actions"><button class="btn primary" type="submit">Salvar alterações</button></div>
   </form>
+<script>
+document.getElementById("id_foto")?.addEventListener("change", function () {
+  document.getElementById("foto-selecionada").textContent = this.files.length ? this.files[0].name : "Nenhum arquivo selecionado";
+});
+</script>
 </div>
 {% endblock %}
