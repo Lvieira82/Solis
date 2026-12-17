@@ -1,7 +1,7 @@
 {% extends 'gestao/base.html' %}
 {% block content %}
 <a class="back" href="{% url 'dashboard' %}">← Voltar ao painel</a>
-<div class="page-heading"><div class="eyebrow">MÓDULO 01</div><h1>Nova solicitação</h1><p class="muted">Selecione a modalidade, descreva o pedido e, se possuir, anexe documentos que ajudem na análise. O protocolo será gerado automaticamente.</p></div>
+<div class="page-heading"><h1>Nova solicitação</h1></div>
 <section class="panel">
 <form method="post" enctype="multipart/form-data">{% csrf_token %}
 <label>Tipo de solicitação{{ form.tipo }}</label>
