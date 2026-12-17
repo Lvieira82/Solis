@@ -27,6 +27,7 @@ class Policial(models.Model):
     posto_graduacao = models.CharField(max_length=80, blank=True)
     unidade = models.CharField(max_length=120, default="95ª CIPM")
     telefone = models.CharField(max_length=30, blank=True)
+    foto = models.FileField(upload_to="policiais/perfil/", blank=True, null=True)
     def __str__(self):
         return f"{self.user.get_full_name()} ({self.matricula})"
 
