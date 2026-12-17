@@ -111,3 +111,11 @@ class AnexoSolicitacao(models.Model):
 
     def __str__(self):
         return f"Anexo {self.nome_original} - {self.solicitacao.protocolo}"
+
+
+class PerfilUsuario(models.Model):
+    usuario = models.OneToOneField(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="perfil_solis")
+    foto = models.FileField(upload_to="perfis/usuarios/")
+
+    def __str__(self):
+        return f"Perfil de {self.usuario}"
