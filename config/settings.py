@@ -77,6 +77,7 @@ TIME_ZONE = "America/Bahia"
 USE_I18N = True
 USE_TZ = True
 STATIC_URL = "/static/"
+MEDIA_URL = "/media/"
 STATIC_ROOT = BASE_DIR / "staticfiles"
 # Em produção, configure MEDIA_ROOT=/var/data/solis-media no Render com Persistent Disk.
 MEDIA_ROOT = os.getenv("MEDIA_ROOT", str(BASE_DIR / "media"))
