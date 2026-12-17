@@ -203,6 +203,61 @@ def logout_view(request):
     return redirect("login")
 
 @login_required
+def perfil(request):
+    policial = Policial.objects.filter(user=request.user).first()
+    if request.method == "POST":
+        email = request.POST.get("email", "").strip()
+        senha_atual = request.POST.get("senha_atual", "")
+        nova_senha = request.POST.get("nova_senha", "")
+        confirmar = request.POST.get("confirmar_senha", "")
+        foto = request.FILES.get("foto")
+        erros = []
+        if email:
+            from django.core.validators import validate_email
+            try:
+                validate_email(email)
+            except ValidationError:
+                erros.append("Informe um endereço de e-mail válido.")
+        if nova_senha or confirmar:
+            if not senha_atual or not request.user.check_password(senha_atual):
+                erros.append("A senha atual está incorreta.")
+            if nova_senha != confirmar:
+                erros.append("A nova senha e a confirmação não coincidem.")
+            if nova_senha:
+                try:
+                    validate_password(nova_senha, request.user)
+                except ValidationError as exc:
+                    erros.extend(exc.messages)
+        if foto:
+            if not foto.name.lower().endswith((".jpg", ".jpeg", ".png", ".webp")):
+                erros.append("Envie uma foto JPG, PNG ou WEBP.")
+            if foto.size > 5 * 1024 * 1024:
+                erros.append("A foto deve ter no máximo 5 MB.")
+            if not policial:
+                erros.append("Esta conta não possui cadastro funcional para armazenar foto.")
+        if erros:
+            for erro in erros:
+                messages.error(request, erro)
+        else:
+            request.user.email = email
+            request.user.save(update_fields=["email"])
+            if nova_senha:
+                request.user.set_password(nova_senha)
+                request.user.save(update_fields=["password"])
+                from django.contrib.auth import update_session_auth_hash
+                update_session_auth_hash(request, request.user)
+            if foto and policial:
+                anterior = policial.foto
+                policial.foto = foto
+                policial.save(update_fields=["foto"])
+                if anterior:
+                    anterior.delete(save=False)
+            RegistroAuditoria.objects.create(usuario=request.user, acao="Atualização do próprio perfil", objeto=request.user.username, detalhes="E-mail, senha e/ou foto atualizados pelo próprio usuário.")
+            messages.success(request, "Perfil atualizado com sucesso.")
+            return redirect("perfil")
+    return render(request, "gestao/perfil.html", {"policial": policial})
+
+@login_required
 def dashboard(request):
     minhas = Solicitacao.objects.filter(solicitante=request.user).order_by("-data_criacao")
     abonos = Abono.objects.filter(solicitante=request.user).order_by("-data_criacao")
@@ -211,6 +266,7 @@ def dashboard(request):
         "total_solicitacoes": minhas.count(),
         "pendentes": minhas.exclude(etapa__in=["concluida", "indeferida"]).count(),
         "abonos_pendentes": abonos.filter(status="aguardando_aceite").count(),
+        "policial": Policial.objects.filter(user=request.user).first(),
     })
 
 @login_required
