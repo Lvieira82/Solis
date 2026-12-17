@@ -7,8 +7,14 @@
 </div>
 <div class="panel profile-panel">
   <div class="profile-preview">
-    {% if perfil_usuario and perfil_usuario.foto %}<img class="profile-photo-large" src="{{ perfil_usuario.foto.url }}" alt="Foto do perfil">
-    {% else %}<div class="profile-photo-placeholder">{{ user.username|slice:":1"|upper }}</div>{% endif %}
+    <div class="profile-photo-preview-wrap">
+      {% if perfil_usuario and perfil_usuario.foto %}
+        <img id="profile-photo-preview" class="profile-photo-large" src="{{ perfil_usuario.foto.url }}" alt="Foto do perfil">
+      {% else %}
+        <div id="profile-photo-placeholder" class="profile-photo-placeholder">{{ user.username|slice:":1"|upper }}</div>
+        <img id="profile-photo-preview" class="profile-photo-large" alt="Pré-visualização da foto" hidden>
+      {% endif %}
+    </div>
     <div><strong>{{ user.get_full_name|default:user.username }}</strong><div class="muted">{% if policial %}{{ policial.posto_graduacao }} · Matrícula {{ policial.matricula }}{% else %}Conta administrativa{% endif %}</div></div>
   </div>
   <form method="post" enctype="multipart/form-data">
@@ -32,7 +38,28 @@
   </form>
 <script>
 document.getElementById("id_foto")?.addEventListener("change", function () {
-  document.getElementById("foto-selecionada").textContent = this.files.length ? this.files[0].name : "Nenhum arquivo selecionado";
+  const nome = document.getElementById("foto-selecionada");
+  const preview = document.getElementById("profile-photo-preview");
+  const placeholder = document.getElementById("profile-photo-placeholder");
+  if (!this.files.length) {
+    nome.textContent = "Nenhum arquivo selecionado";
+    return;
+  }
+  const arquivo = this.files[0];
+  nome.textContent = arquivo.name;
+  if (!["image/jpeg", "image/png", "image/webp"].includes(arquivo.type)) {
+    nome.textContent = "Formato inválido. Escolha JPG, PNG ou WEBP.";
+    this.value = "";
+    return;
+  }
+  if (arquivo.size > 5 * 1024 * 1024) {
+    nome.textContent = "A imagem ultrapassa o limite de 5 MB.";
+    this.value = "";
+    return;
+  }
+  preview.src = URL.createObjectURL(arquivo);
+  preview.hidden = false;
+  if (placeholder) placeholder.hidden = true;
 });
 </script>
 </div>
