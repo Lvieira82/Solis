@@ -19,7 +19,7 @@ from django.urls import reverse
 from django.utils.http import url_has_allowed_host_and_scheme
 from django.utils import timezone
 from .forms import SolicitacaoForm, AbonoForm
-from .models import Solicitacao, Abono, Policial, RegistroAuditoria, TipoSolicitacao, CodigoRecuperacaoSenha, AnexoSolicitacao
+from .models import Solicitacao, Abono, Policial, PerfilUsuario, RegistroAuditoria, TipoSolicitacao, CodigoRecuperacaoSenha, AnexoSolicitacao
 from .notifications import enviar_whatsapp_modelo
 
 def login_view(request):
@@ -205,6 +205,7 @@ def logout_view(request):
 @login_required
 def perfil(request):
     policial = Policial.objects.filter(user=request.user).first()
+    perfil_usuario, _ = PerfilUsuario.objects.get_or_create(usuario=request.user)
     if request.method == "POST":
         email = request.POST.get("email", "").strip()
         senha_atual = request.POST.get("senha_atual", "")
@@ -246,16 +247,19 @@ def perfil(request):
                 request.user.save(update_fields=["password"])
                 from django.contrib.auth import update_session_auth_hash
                 update_session_auth_hash(request, request.user)
-            if foto and policial:
-                anterior = policial.foto
-                policial.foto = foto
-                policial.save(update_fields=["foto"])
+            if foto:
+                anterior = perfil_usuario.foto
+                perfil_usuario.foto = foto
+                perfil_usuario.save(update_fields=["foto"])
                 if anterior:
                     anterior.delete(save=False)
+                if policial:
+                    policial.foto = perfil_usuario.foto
+                    policial.save(update_fields=["foto"])
             RegistroAuditoria.objects.create(usuario=request.user, acao="Atualização do próprio perfil", objeto=request.user.username, detalhes="E-mail, senha e/ou foto atualizados pelo próprio usuário.")
             messages.success(request, "Perfil atualizado com sucesso.")
             return redirect("perfil")
-    return render(request, "gestao/perfil.html", {"policial": policial})
+    return render(request, "gestao/perfil.html", {"policial": policial, "perfil_usuario": perfil_usuario})
 
 @login_required
 def dashboard(request):
@@ -267,6 +271,7 @@ def dashboard(request):
         "pendentes": minhas.exclude(etapa__in=["concluida", "indeferida"]).count(),
         "abonos_pendentes": abonos.filter(status="aguardando_aceite").count(),
         "policial": Policial.objects.filter(user=request.user).first(),
+        "perfil_usuario": PerfilUsuario.objects.filter(usuario=request.user).first(),
     })
 
 @login_required
