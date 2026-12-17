@@ -1,0 +1,29 @@
+{% extends 'gestao/base.html' %}
+{% block content %}
+<div class="page-heading">
+  <a class="back" href="{% url 'dashboard' %}">← Voltar ao painel</a>
+  <h1>Meu perfil</h1>
+  <p class="muted">Gerencie seus dados de acesso e sua foto.</p>
+</div>
+<div class="panel profile-panel">
+  <div class="profile-preview">
+    {% if policial and policial.foto %}<img class="profile-photo-large" src="{{ policial.foto.url }}" alt="Foto do perfil">
+    {% else %}<div class="profile-photo-placeholder">{{ user.username|slice:":1"|upper }}</div>{% endif %}
+    <div><strong>{{ user.get_full_name|default:user.username }}</strong><div class="muted">{% if policial %}{{ policial.posto_graduacao }} · Matrícula {{ policial.matricula }}{% else %}Conta administrativa{% endif %}</div></div>
+  </div>
+  <form method="post" enctype="multipart/form-data">
+    {% csrf_token %}
+    <h2>Dados pessoais</h2>
+    <label>E-mail<input class="field" type="email" name="email" value="{{ user.email }}" autocomplete="email"></label>
+    {% if policial %}<label>Foto de perfil<input class="field" type="file" name="foto" accept=".jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp"><small class="muted">JPG, PNG ou WEBP · máximo 5 MB.</small></label>{% endif %}
+    <div class="profile-divider"></div>
+    <h2>Alterar senha</h2>
+    <label>Senha atual<input class="field" type="password" name="senha_atual" autocomplete="current-password"></label>
+    <div class="form-grid">
+      <label>Nova senha<input class="field" type="password" name="nova_senha" autocomplete="new-password"></label>
+      <label>Confirmar nova senha<input class="field" type="password" name="confirmar_senha" autocomplete="new-password"></label>
+    </div>
+    <div class="form-actions"><button class="btn primary" type="submit">Salvar alterações</button></div>
+  </form>
+</div>
+{% endblock %}
