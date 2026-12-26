@@ -119,3 +119,45 @@ class PerfilUsuario(models.Model):
 
     def __str__(self):
         return f"Perfil de {self.usuario}"
+
+
+class TramitacaoSolicitacao(models.Model):
+    """Dados específicos de tramitação; solicitado só existe para permuta."""
+    solicitacao = models.OneToOneField(Solicitacao, on_delete=models.CASCADE, related_name="tramitacao")
+    solicitado = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.PROTECT, related_name="permutas_recebidas")
+    status_aceite = models.CharField(max_length=20, default="nao_aplicavel", choices=[
+        ("nao_aplicavel", "Não aplicável"), ("aguardando", "Aguardando aceite"),
+        ("aceita", "Aceita"), ("recusada", "Recusada"),
+    ])
+    aceite_em = models.DateTimeField(null=True, blank=True)
+    criado_em = models.DateTimeField(default=timezone.now)
+
+    @property
+    def exige_aceite(self):
+        return self.solicitado_id is not None
+
+
+class CodigoAssinatura(models.Model):
+    """Código de dupla confirmação; nunca armazena o código em texto puro."""
+    usuario = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE)
+    solicitacao = models.ForeignKey(Solicitacao, on_delete=models.CASCADE, related_name="codigos_assinatura")
+    codigo_hash = models.CharField(max_length=128)
+    expira_em = models.DateTimeField()
+    criado_em = models.DateTimeField(default=timezone.now)
+    tentativas = models.PositiveSmallIntegerField(default=0)
+    utilizado = models.BooleanField(default=False)
+
+
+class AssinaturaEletronica(models.Model):
+    """Registro imutável da assinatura vinculada à versão do documento."""
+    solicitacao = models.ForeignKey(Solicitacao, on_delete=models.PROTECT, related_name="assinaturas")
+    usuario = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)
+    papel = models.CharField(max_length=40)
+    nome_completo = models.CharField(max_length=180)
+    posto_graduacao = models.CharField(max_length=80, blank=True)
+    cargo = models.CharField(max_length=100)
+    documento_hash = models.CharField(max_length=64)
+    registro_hash = models.CharField(max_length=64, unique=True)
+    assinado_em = models.DateTimeField(default=timezone.now)
+    ip_origem = models.GenericIPAddressField(null=True, blank=True)
+    user_agent = models.CharField(max_length=255, blank=True)
