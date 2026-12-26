@@ -1,0 +1,12 @@
+{% extends 'gestao/base.html' %}{% block content %}
+<div class="page-heading"><div class="eyebrow">COMANDO · 95ª CIPM</div><h1>Conceder dispensas</h1><p class="muted">Cada matrícula recebe uma concessão individual, com motivo, quantidade e prazo próprios.</p></div>
+<div class="panel"><form method="post">{% csrf_token %}
+<label>Matrícula do policial<select class="field" name="matricula" required><option value="">Selecione</option>{% for p in policiais %}<option value="{{ p.matricula }}">{{ p.matricula }} · {{ p.user.get_full_name }}</option>{% endfor %}</select></label>
+<label>Motivo da concessão<textarea class="field" name="motivo" rows="3" required></textarea></label>
+<div class="form-grid"><label>Quantidade de dispensas<input class="field" type="number" min="1" name="quantidade" required></label><label>Prazo de utilização<select class="field" name="modalidade" id="modalidade"><option value="indeterminado">Indeterminado</option><option value="periodo">De uma data até outra</option></select></label></div>
+<div class="form-grid"><label>Início do prazo<input class="field" type="date" name="prazo_inicio"></label><label>Fim do prazo<input class="field" type="date" name="prazo_fim"></label></div>
+<div class="callout">Se houver um intervalo em que não será permitido solicitar, informe as duas datas abaixo.</div>
+<div class="form-grid"><label>Início do período proibido<input class="field" type="date" name="bloqueio_inicio"></label><label>Fim do período proibido<input class="field" type="date" name="bloqueio_fim"></label></div>
+<div class="form-actions"><button class="btn primary" type="submit">Conceder créditos</button></div></form></div>
+<div class="section-head"><h2>Concessões recentes</h2></div><div class="table-wrap"><table><thead><tr><th>Policial</th><th>Motivo</th><th>Concedidas</th><th>Utilizadas</th><th>Saldo</th></tr></thead><tbody>{% for c in creditos %}<tr><td>{{ c.policial.user.get_full_name }} · {{ c.policial.matricula }}</td><td>{{ c.concessao.motivo }}</td><td>{{ c.quantidade_concedida }}</td><td>{{ c.quantidade_utilizada }}</td><td>{{ c.saldo }}</td></tr>{% empty %}<tr><td colspan="5" class="empty">Nenhuma concessão registrada.</td></tr>{% endfor %}</tbody></table></div>
+{% endblock %}
