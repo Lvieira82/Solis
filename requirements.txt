@@ -4,3 +4,4 @@ gunicorn>=23,<24
 whitenoise>=6.9,<7
 dj-database-url>=2.3,<3
 psycopg2-binary>=2.9,<3
+pdfplumber>=0.11,<0.12
