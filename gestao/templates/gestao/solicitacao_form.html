@@ -5,6 +5,8 @@
 <section class="panel">
 <form method="post" enctype="multipart/form-data">{% csrf_token %}
 <label>Tipo de solicitação{{ form.tipo }}</label>
+<div id="campo-solicitado" hidden><label>Policial solicitado para permuta<select class="field" name="solicitado_id"><option value="">Selecione o policial</option>{% for p in policiais_disponiveis %}<option value="{{ p.user_id }}">{{ p.user.get_full_name|default:p.user.username }} — {{ p.matricula }}</option>{% endfor %}</select></label><p class="muted">O SOLIS enviará o pedido de aceite ao policial indicado. Ele não será solicitado nas demais modalidades.</p></div>
+<script>document.addEventListener("DOMContentLoaded",function(){const tipo=document.getElementById("id_tipo"),campo=document.getElementById("campo-solicitado");function atualizar(){const v=(tipo.value||"").toLowerCase();campo.hidden=!(v.includes("permuta"));}tipo.addEventListener("change",atualizar);atualizar();});</script>
 <div class="callout">Ao selecionar <b>Outras</b>, utilize o campo abaixo para descrever livremente o pedido.</div>
 <label>Descrição / justificativa{{ form.descricao }}</label>
 <div class="panel" style="margin-top:18px;padding:18px;background:#f8f6f2">
