@@ -5,6 +5,8 @@
 <div class="eyebrow">DETALHES DA SOLICITAÇÃO</div><h1>{{ obj.tipo }}</h1>
 <p class="muted">Protocolo {{ obj.protocolo }}</p>
 <div class="detail"><b>Solicitante</b><span>{{ obj.solicitante.get_full_name|default:obj.solicitante.username }}</span><b>Data</b><span>{{ obj.data_criacao|date:"d/m/Y H:i" }}</span><b>Situação</b><span>{{ obj.get_etapa_display }}</span><b>Descrição</b><span>{{ obj.descricao|linebreaksbr }}</span></div>
+{% if obj.tramitacao and obj.tramitacao.solicitado %}<h3>Policial solicitado</h3><p>{{ obj.tramitacao.solicitado.get_full_name|default:obj.tramitacao.solicitado.username }} — {{ obj.tramitacao.get_status_aceite_display }}</p>{% if obj.tramitacao.solicitado_id == user.id and obj.tramitacao.status_aceite == "aguardando" %}<form method="post" action="{% url "aceitar_permutas" obj.pk %}">{% csrf_token %}<button class="btn primary" name="decisao" value="aceita">Aceitar permuta</button> <button class="btn secondary" name="decisao" value="recusada">Recusar</button></form>{% endif %}{% endif %}
+<h3>Assinaturas eletrônicas</h3>{% for assinatura in obj.assinaturas.all %}<p><b>{{ assinatura.posto_graduacao }} {{ assinatura.nome_completo }}</b><br>{{ assinatura.cargo }} · {{ assinatura.assinado_em|date:"d/m/Y H:i" }}<br><small>Hash: {{ assinatura.registro_hash|slice:":16" }}…</small></p>{% empty %}<p class="muted">Nenhuma assinatura registrada.</p>{% endfor %}<form method="post" action="{% url "assinar_solicitacao" obj.pk %}">{% csrf_token %}<label>Senha de acesso<input class="field" type="password" name="senha" required autocomplete="current-password"></label><button class="btn primary">Solicitar código e assinar</button></form>
 <h3>Comprovantes anexados</h3>
 {% with anexos=obj.anexos.all %}
 {% if anexos %}
