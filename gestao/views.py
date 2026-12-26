@@ -1,6 +1,6 @@
 import logging
 logger = logging.getLogger(__name__)
-import os, re, secrets
+import os, re, secrets, hashlib
 from datetime import timedelta
 from django.contrib import messages
 from django.contrib.auth.hashers import make_password, check_password
@@ -19,7 +19,7 @@ from django.urls import reverse
 from django.utils.http import url_has_allowed_host_and_scheme
 from django.utils import timezone
 from .forms import SolicitacaoForm, AbonoForm
-from .models import Solicitacao, Abono, Policial, PerfilUsuario, RegistroAuditoria, TipoSolicitacao, CodigoRecuperacaoSenha, AnexoSolicitacao
+from .models import Solicitacao, Abono, Policial, PerfilUsuario, RegistroAuditoria, TipoSolicitacao, CodigoRecuperacaoSenha, AnexoSolicitacao, TramitacaoSolicitacao, CodigoAssinatura, AssinaturaEletronica
 from .notifications import enviar_whatsapp_modelo
 
 def login_view(request):
@@ -298,7 +298,7 @@ def nova_solicitacao(request):
             policial = Policial.objects.filter(user=request.user).first()
             if not policial:
                 messages.error(request, "Seu usuário ainda não possui cadastro funcional vinculado. Procure a Administração.")
-                return render(request, "gestao/solicitacao_form.html", {"form": form})
+                return render(request, "gestao/solicitacao_form.html", {"form": form, "policiais_disponiveis": Policial.objects.select_related("user").exclude(user=request.user).order_by("user__first_name")})
             if not policial.matricula.isdigit() or len(policial.matricula) != 8:
                 messages.error(request, "A matrícula do cadastro deve conter exatamente 8 dígitos. Procure a Administração.")
                 return render(request, "gestao/solicitacao_form.html", {"form": form})
@@ -322,6 +322,17 @@ def nova_solicitacao(request):
                 obj.solicitante = request.user
                 obj.protocolo = protocolo
                 obj.save()
+                solicitado_id = request.POST.get("solicitado_id", "").strip()
+                eh_permuta = "permuta" in obj.tipo.lower()
+                if eh_permuta:
+                    solicitado = Policial.objects.select_related("user").filter(user_id=solicitado_id).first() if solicitado_id else None
+                    if not solicitado or solicitado.user_id == request.user.pk:
+                        transaction.set_rollback(True)
+                        messages.error(request, "Para permuta, selecione outro policial cadastrado.")
+                        return render(request, "gestao/solicitacao_form.html", {"form": form, "policiais_disponiveis": Policial.objects.select_related("user").exclude(user=request.user).order_by("user__first_name")})
+                    TramitacaoSolicitacao.objects.create(solicitacao=obj, solicitado=solicitado.user, status_aceite="aguardando")
+                else:
+                    TramitacaoSolicitacao.objects.create(solicitacao=obj, status_aceite="nao_aplicavel")
                 for arquivo in arquivos:
                     AnexoSolicitacao.objects.create(
                         solicitacao=obj, arquivo=arquivo,
@@ -899,3 +910,85 @@ def importar_policiais_csv(request):
                 logger.exception("Falha na importação CSV de policiais.")
                 messages.error(request, "Não foi possível concluir a importação. Nenhum convite foi enviado; consulte os logs.")
     return render(request, "gestao/importar_policiais.html", {"resultado": resultado})
+
+
+@login_required
+def aceitar_permutas(request, pk):
+    if request.method != "POST":
+        return HttpResponseForbidden("Ação não permitida.")
+    obj = get_object_or_404(Solicitacao.objects.select_related("solicitante"), pk=pk)
+    tramitacao = get_object_or_404(TramitacaoSolicitacao, solicitacao=obj, solicitado=request.user)
+    if tramitacao.status_aceite != "aguardando":
+        messages.info(request, "Esta permuta já recebeu uma resposta.")
+    elif request.POST.get("decisao") not in ("aceita", "recusada"):
+        messages.error(request, "Decisão inválida.")
+    else:
+        tramitacao.status_aceite = request.POST["decisao"]
+        tramitacao.aceite_em = timezone.now()
+        tramitacao.save(update_fields=["status_aceite", "aceite_em"])
+        RegistroAuditoria.objects.create(usuario=request.user, acao="Resposta à permuta", objeto=obj.protocolo, detalhes=tramitacao.get_status_aceite_display())
+        messages.success(request, "Resposta registrada.")
+    return redirect("detalhe_solicitacao", pk=pk)
+
+
+@login_required
+def assinar_solicitacao(request, pk):
+    if request.method != "POST":
+        return HttpResponseForbidden("Ação não permitida.")
+    obj = get_object_or_404(Solicitacao, pk=pk)
+    tramitacao = getattr(obj, "tramitacao", None)
+    permitido = obj.solicitante_id == request.user.pk or request.user.is_staff or (tramitacao and tramitacao.solicitado_id == request.user.pk)
+    if not permitido:
+        return HttpResponseForbidden("Você não participa desta solicitação.")
+    if tramitacao and tramitacao.exige_aceite and tramitacao.status_aceite != "aceita" and obj.solicitante_id == request.user.pk:
+        messages.error(request, "A assinatura do solicitante depende do aceite do policial indicado.")
+        return redirect("detalhe_solicitacao", pk=pk)
+    senha = request.POST.get("senha", "")
+    if not request.user.check_password(senha):
+        messages.error(request, "Senha incorreta.")
+        return redirect("detalhe_solicitacao", pk=pk)
+    pendente = request.session.get("solis_assinatura_pendente")
+    if pendente and pendente.get("solicitacao_id") == pk and pendente.get("usuario_id") == request.user.pk:
+        codigo = request.POST.get("codigo", "").strip()
+        registro = CodigoAssinatura.objects.filter(usuario=request.user, solicitacao=obj, utilizado=False, expira_em__gt=timezone.now()).order_by("-criado_em").first()
+        if not registro or registro.tentativas >= 5 or not check_password(codigo, registro.codigo_hash):
+            if registro:
+                registro.tentativas += 1
+                registro.save(update_fields=["tentativas"])
+            messages.error(request, "Código inválido, expirado ou limite de tentativas atingido.")
+            return redirect("detalhe_solicitacao", pk=pk)
+        policial = Policial.objects.filter(user=request.user).first()
+        nome = request.user.get_full_name() or request.user.get_username()
+        posto = policial.posto_graduacao if policial else ""
+        papel = "Solicitante" if obj.solicitante_id == request.user.pk else ("Solicitado" if tramitacao and tramitacao.solicitado_id == request.user.pk else "Autoridade")
+        cargo = papel
+        doc_hash = hashlib.sha256(f"{obj.protocolo}|{obj.tipo}|{obj.descricao}".encode("utf-8")).hexdigest()
+        assinado_em = timezone.now()
+        base = f"{obj.pk}|{request.user.pk}|{papel}|{nome}|{posto}|{cargo}|{doc_hash}|{assinado_em.isoformat()}"
+        registro_hash = hashlib.sha256(base.encode("utf-8")).hexdigest()
+        AssinaturaEletronica.objects.create(solicitacao=obj, usuario=request.user, papel=papel, nome_completo=nome, posto_graduacao=posto, cargo=cargo, documento_hash=doc_hash, registro_hash=registro_hash, ip_origem=request.META.get("REMOTE_ADDR"), user_agent=request.META.get("HTTP_USER_AGENT", "")[:255])
+        registro.utilizado = True
+        registro.save(update_fields=["utilizado"])
+        request.session.pop("solis_assinatura_pendente", None)
+        RegistroAuditoria.objects.create(usuario=request.user, acao="Assinatura eletrônica", objeto=obj.protocolo, detalhes=f"{papel}; hash {registro_hash}")
+        messages.success(request, "Assinatura autenticada e registrada.")
+        return redirect("detalhe_solicitacao", pk=pk)
+    email = (request.user.email or "").strip()
+    if not email:
+        messages.error(request, "Cadastre um e-mail válido no seu perfil antes de assinar.")
+        return redirect("perfil")
+    codigo = f"{secrets.randbelow(1000000):06d}"
+    CodigoAssinatura.objects.filter(usuario=request.user, solicitacao=obj, utilizado=False).update(utilizado=True)
+    CodigoAssinatura.objects.create(usuario=request.user, solicitacao=obj, codigo_hash=make_password(codigo), expira_em=timezone.now()+timedelta(minutes=10))
+    try:
+        enviado = send_mail("Código de confirmação de assinatura – SOLIS", f"Seu código é {codigo}. Validade de 10 minutos. Não compartilhe.", None, [email], fail_silently=False)
+    except Exception:
+        logger.exception("Falha no envio do código de assinatura.")
+        enviado = 0
+    if enviado != 1:
+        CodigoAssinatura.objects.filter(usuario=request.user, solicitacao=obj, utilizado=False).update(utilizado=True)
+        messages.error(request, "Não foi possível enviar o código. A assinatura não foi registrada.")
+        return redirect("detalhe_solicitacao", pk=pk)
+    request.session["solis_assinatura_pendente"] = {"solicitacao_id": pk, "usuario_id": request.user.pk}
+    messages.info(request, "Código enviado. Informe-o no campo de confirmação para concluir a assinatura.")
+    return redirect("detalhe_solicitacao", pk=pk)
