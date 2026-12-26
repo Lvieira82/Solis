@@ -453,6 +453,7 @@ def detalhe_solicitacao(request, pk):
         "obj": obj,
         "tramitacao": tramitacao,
         "codigo_pendente": request.session.get("solis_assinatura_pendente", {}).get("solicitacao_id") == obj.pk and request.session.get("solis_assinatura_pendente", {}).get("usuario_id") == request.user.pk,
+        "codigo_aceite_pendente": request.session.get("solis_aceite_permuta_pendente", {}).get("solicitacao_id") == obj.pk and request.session.get("solis_aceite_permuta_pendente", {}).get("usuario_id") == request.user.pk,
     })
 
 @login_required
@@ -972,21 +973,126 @@ def importar_policiais_csv(request):
 
 
 @login_required
+@login_required
 def aceitar_permutas(request, pk):
     if request.method != "POST":
         return HttpResponseForbidden("Ação não permitida.")
+
     obj = get_object_or_404(Solicitacao.objects.select_related("solicitante"), pk=pk)
-    tramitacao = get_object_or_404(TramitacaoSolicitacao, solicitacao=obj, solicitado=request.user)
+    tramitacao = get_object_or_404(
+        TramitacaoSolicitacao, solicitacao=obj, solicitado=request.user
+    )
+
     if tramitacao.status_aceite != "aguardando":
         messages.info(request, "Esta permuta já recebeu uma resposta.")
-    elif request.POST.get("decisao") not in ("aceita", "recusada"):
+        return redirect("detalhe_solicitacao", pk=pk)
+
+    decisao = request.POST.get("decisao")
+    if decisao not in ("aceita", "recusada"):
         messages.error(request, "Decisão inválida.")
-    else:
-        tramitacao.status_aceite = request.POST["decisao"]
+        return redirect("detalhe_solicitacao", pk=pk)
+
+    if decisao == "recusada":
+        tramitacao.status_aceite = "recusada"
         tramitacao.aceite_em = timezone.now()
         tramitacao.save(update_fields=["status_aceite", "aceite_em"])
-        RegistroAuditoria.objects.create(usuario=request.user, acao="Resposta à permuta", objeto=obj.protocolo, detalhes=tramitacao.get_status_aceite_display())
-        messages.success(request, "Resposta registrada.")
+        RegistroAuditoria.objects.create(
+            usuario=request.user, acao="Resposta à permuta",
+            objeto=obj.protocolo, detalhes="Permuta recusada pelo policial indicado."
+        )
+        messages.success(request, "Recusa registrada.")
+        return redirect("detalhe_solicitacao", pk=pk)
+
+    # O policial já se autenticou no login. Para o aceite, basta validar
+    # o código enviado ao e-mail; não solicitamos a senha novamente.
+    pendente = request.session.get("solis_aceite_permuta_pendente")
+    if pendente and pendente.get("solicitacao_id") == pk and pendente.get("usuario_id") == request.user.pk:
+        codigo = request.POST.get("codigo", "").strip()
+        registro = CodigoAssinatura.objects.filter(
+            usuario=request.user, solicitacao=obj, utilizado=False,
+            expira_em__gt=timezone.now()
+        ).order_by("-criado_em").first()
+
+        if not registro or registro.tentativas >= 5 or not check_password(codigo, registro.codigo_hash):
+            if registro:
+                registro.tentativas += 1
+                registro.save(update_fields=["tentativas"])
+            messages.error(request, "Código inválido, expirado ou limite de tentativas atingido.")
+            return redirect("detalhe_solicitacao", pk=pk)
+
+        policial = Policial.objects.filter(user=request.user).first()
+        nome = request.user.get_full_name() or request.user.get_username()
+        posto = policial.posto_graduacao if policial else ""
+        papel = "Solicitado"
+        cargo = "Policial indicado para permuta"
+        doc_hash = hashlib.sha256(
+            f"{obj.protocolo}|{obj.tipo}|{obj.descricao}|{obj.data_servico_solicitante}|{obj.data_servico_solicitado}".encode("utf-8")
+        ).hexdigest()
+        assinado_em = timezone.now()
+        base = f"{obj.pk}|{request.user.pk}|{papel}|{nome}|{posto}|{cargo}|{doc_hash}|{assinado_em.isoformat()}"
+        registro_hash = hashlib.sha256(base.encode("utf-8")).hexdigest()
+
+        with transaction.atomic():
+            tramitacao = TramitacaoSolicitacao.objects.select_for_update().get(pk=tramitacao.pk)
+            if tramitacao.status_aceite != "aguardando":
+                messages.error(request, "A permuta já recebeu uma resposta.")
+                return redirect("detalhe_solicitacao", pk=pk)
+            AssinaturaEletronica.objects.create(
+                solicitacao=obj, usuario=request.user, papel=papel,
+                nome_completo=nome, posto_graduacao=posto, cargo=cargo,
+                documento_hash=doc_hash, registro_hash=registro_hash,
+                ip_origem=request.META.get("REMOTE_ADDR"),
+                user_agent=request.META.get("HTTP_USER_AGENT", "")[:255],
+            )
+            registro.utilizado = True
+            registro.save(update_fields=["utilizado"])
+            tramitacao.status_aceite = "aceita"
+            tramitacao.aceite_em = assinado_em
+            tramitacao.save(update_fields=["status_aceite", "aceite_em"])
+            RegistroAuditoria.objects.create(
+                usuario=request.user, acao="Aceite e assinatura eletrônica da permuta",
+                objeto=obj.protocolo, detalhes=f"Código validado; hash {registro_hash}"
+            )
+
+        request.session.pop("solis_aceite_permuta_pendente", None)
+        messages.success(request, "Aceite confirmado. Assinatura digital registrada com hash.")
+        return redirect("detalhe_solicitacao", pk=pk)
+
+    email = (request.user.email or "").strip()
+    if not email:
+        messages.error(request, "Cadastre um e-mail válido no perfil antes de confirmar o aceite.")
+        return redirect("perfil")
+
+    codigo = f"{secrets.randbelow(1000000):06d}"
+    CodigoAssinatura.objects.filter(
+        usuario=request.user, solicitacao=obj, utilizado=False
+    ).update(utilizado=True)
+    CodigoAssinatura.objects.create(
+        usuario=request.user, solicitacao=obj,
+        codigo_hash=make_password(codigo),
+        expira_em=timezone.now() + timedelta(minutes=10),
+    )
+    try:
+        enviado = send_mail(
+            "Código de confirmação do aceite da permuta – SOLIS",
+            f"Seu código de confirmação é {codigo}. Ele expira em 10 minutos. Não compartilhe.",
+            None, [email], fail_silently=False,
+        )
+    except Exception:
+        logger.exception("Falha no envio do código de aceite da permuta.")
+        enviado = 0
+
+    if enviado != 1:
+        CodigoAssinatura.objects.filter(
+            usuario=request.user, solicitacao=obj, utilizado=False
+        ).update(utilizado=True)
+        messages.error(request, "Não foi possível enviar o código. O aceite não foi registrado.")
+        return redirect("detalhe_solicitacao", pk=pk)
+
+    request.session["solis_aceite_permuta_pendente"] = {
+        "solicitacao_id": pk, "usuario_id": request.user.pk
+    }
+    messages.info(request, "Código enviado ao seu e-mail. Informe-o para concluir o aceite e registrar a assinatura digital.")
     return redirect("detalhe_solicitacao", pk=pk)
 
 
