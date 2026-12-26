@@ -301,7 +301,7 @@ def nova_solicitacao(request):
                 return render(request, "gestao/solicitacao_form.html", {"form": form, "policiais_disponiveis": Policial.objects.select_related("user").exclude(user=request.user).order_by("user__first_name")})
             if not policial.matricula.isdigit() or len(policial.matricula) != 8:
                 messages.error(request, "A matrícula do cadastro deve conter exatamente 8 dígitos. Procure a Administração.")
-                return render(request, "gestao/solicitacao_form.html", {"form": form})
+                return render(request, "gestao/solicitacao_form.html", {"form": form, "policiais_disponiveis": Policial.objects.select_related("user").exclude(user=request.user).order_by("user__first_name")})
             if not policial.pelotao.isdigit() or not 1 <= len(policial.pelotao) <= 2:
                 messages.error(request, "O pelotão precisa estar cadastrado com 1 ou 2 dígitos. Procure a Administração.")
                 return render(request, "gestao/solicitacao_form.html", {"form": form})
@@ -326,7 +326,8 @@ def nova_solicitacao(request):
                 eh_permuta = "permuta" in obj.tipo.lower()
                 if eh_permuta:
                     solicitado = Policial.objects.select_related("user").filter(user_id=solicitado_id).first() if solicitado_id else None
-                    if not solicitado or solicitado.user_id == request.user.pk:
+                    matricula_confirmada = request.POST.get("solicitado_matricula", "").strip()
+                    if not solicitado or solicitado.user_id == request.user.pk or solicitado.matricula != matricula_confirmada:
                         transaction.set_rollback(True)
                         messages.error(request, "Para permuta, selecione outro policial cadastrado.")
                         return render(request, "gestao/solicitacao_form.html", {"form": form, "policiais_disponiveis": Policial.objects.select_related("user").exclude(user=request.user).order_by("user__first_name")})
