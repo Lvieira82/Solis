@@ -550,7 +550,16 @@ def gestao_admin_required(view_func):
         return view_func(request, *args, **kwargs)
     return _wrapped
 
-ROLE_CHOICES = [('Policial','Policial'), ('Gestor','Gestor'), ('Gestor Master','Gestor Master'), ('Administrador','Administrador'), ('Desenvolvedor','Desenvolvedor')]
+ROLE_CHOICES = [
+    ("Policial", "Policial"),
+    ("Chefe de seção", "Chefe de seção"),
+    ("Chefe de pelotão", "Chefe de pelotão"),
+    ("Comandante", "Comandante"),
+    ("Subcomandante", "Subcomandante"),
+    # Perfis técnicos preservados para manutenção administrativa do sistema.
+    ("Administrador", "Administrador do sistema"),
+    ("Desenvolvedor", "Desenvolvedor"),
+]
 
 def _usuario_nivel(usuario):
     if usuario.is_superuser: return 'Superusuário'
