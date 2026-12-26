@@ -1,0 +1,24 @@
+{% extends 'gestao/base.html' %}
+{% block content %}
+<a class="back" href="{% url 'admin_cadastros' %}">← Voltar à administração</a>
+<div class="page-heading"><div class="eyebrow">ÁREA RESTRITA</div><h1>Importar policiais</h1><p class="muted">Importação inicial da base da 95ª CIPM.</p></div>
+<div class="panel">
+  <h2>Regras da importação</h2>
+  <ul>
+    <li>Arquivo CSV com as colunas <strong>Nome</strong>, <strong>matricula</strong> e <strong>email</strong>.</li>
+    <li>São esperados exatamente 85 registros, com matrícula de 8 dígitos.</li>
+    <li>E-mails serão convertidos para letras minúsculas; e-mails ausentes serão preenchidos com lvieiraoficial@gmail.com.</li>
+    <li>Login será a matrícula; nível de acesso: Policial; pelotão: 00; posto/graduação em branco; unidade: 95ª CIPM.</li>
+    <li>Senhas ficarão inutilizáveis até serem definidas pelos próprios policiais.</li>
+    <li>Contas/matrículas já existentes serão ignoradas, sem alteração.</li>
+  </ul>
+  <p><strong>Importante:</strong> esta rotina não envia convites, e-mails, WhatsApp ou qualquer notificação.</p>
+  <form method="post" enctype="multipart/form-data">
+    {% csrf_token %}
+    <label>Arquivo CSV<input class="field" type="file" name="arquivo" accept=".csv,text/csv" required></label>
+    <label style="display:flex;gap:10px;align-items:center;margin:18px 0"><input type="checkbox" name="confirmar" value="sim" required> Confirmo a importação dos 85 registros conforme as regras acima.</label>
+    <div class="form-actions"><a class="btn secondary" href="{% url 'admin_cadastros' %}">Cancelar</a><button class="btn primary" type="submit">Importar sem enviar convites</button></div>
+  </form>
+  {% if resultado %}<div class="callout"><strong>Resultado:</strong> {{ resultado.criados }} novos cadastros; {{ resultado.ignorados|length }} matrículas já existentes ignoradas; {{ resultado.total }} linhas validadas.</div>{% endif %}
+</div>
+{% endblock %}
