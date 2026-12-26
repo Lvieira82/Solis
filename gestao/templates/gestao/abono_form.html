@@ -1,1 +1,26 @@
-{% extends 'gestao/base.html' %}{% block content %}<a class="back" href="{% url 'dashboard' %}">← Voltar ao painel</a><div class="page-heading"><div class="eyebrow">MÓDULO 02</div><h1>Solicitação de abono</h1><p class="muted">Preencha os dados do outro policial. Ele receberá um link individual por e-mail para registrar o aceite.</p></div><section class="panel"><form method="post">{% csrf_token %}<div class="form-grid"><label>Modalidade{{ form.tipo }}</label><label>Nome do policial solicitado{{ form.nome_solicitado }}</label><label>Matrícula do policial solicitado{{ form.matricula_solicitado }}</label><label>E-mail do policial solicitado{{ form.email_solicitado }}</label></div><label>Dados do serviço{{ form.dados_servico }}</label><div class="callout">Inclua GH, OPM, local, posto de serviço, tipo de guarnição, datas e horários, conforme o formulário institucional.</div><div class="form-actions"><a class="btn secondary" href="{% url 'dashboard' %}">Cancelar</a><button class="btn primary">Registrar e enviar convite</button></div></form></section>{% endblock %}
+{% extends 'gestao/base.html' %}{% block content %}<a class="back" href="{% url 'dashboard' %}">← Voltar ao painel</a><div class="page-heading"><div class="eyebrow">MÓDULO 02</div><h1>Solicitação de abono</h1><p class="muted">Informe a matrícula. O SOLIS buscará automaticamente os dados do policial cadastrado.</p></div><section class="panel"><form method="post">{% csrf_token %}<div class="form-grid"><label>Modalidade{{ form.tipo }}</label><label>Matrícula do policial solicitado{{ form.matricula_solicitado }}</label><label>Nome do policial solicitado{{ form.nome_solicitado }}</label><label>E-mail do policial solicitado{{ form.email_solicitado }}</label></div><div id="retorno-policial" class="callout" role="status">Digite a matrícula para carregar os dados funcionais.</div><label>Dados do serviço{{ form.dados_servico }}</label><div class="callout">Inclua GH, OPM, local, posto de serviço, tipo de guarnição, datas e horários, conforme o formulário institucional.</div><div class="form-actions"><a class="btn secondary" href="{% url 'dashboard' %}">Cancelar</a><button class="btn primary" type="submit">Registrar e enviar convite</button></div></form></section>
+<script>
+document.addEventListener("DOMContentLoaded",()=>{
+ const matricula=document.getElementById("id_matricula_solicitado");
+ const nome=document.getElementById("id_nome_solicitado");
+ const email=document.getElementById("id_email_solicitado");
+ const retorno=document.getElementById("retorno-policial");
+ let timer=null, ultima="";
+ nome.readOnly=true; email.readOnly=true;
+ async function buscar(){
+  const valor=matricula.value.trim();
+  if(!valor){nome.value="";email.value="";retorno.textContent="Digite a matrícula para carregar os dados funcionais.";return;}
+  if(valor===ultima)return; ultima=valor;
+  retorno.textContent="Consultando cadastro...";
+  try{
+   const resp=await fetch("{% url 'consultar_policial_matricula' %}?matricula="+encodeURIComponent(valor),{headers:{"X-Requested-With":"XMLHttpRequest"}});
+   const dados=await resp.json();
+   if(!resp.ok||!dados.encontrado){nome.value="";email.value="";retorno.textContent=dados.mensagem||"Policial não encontrado.";ultima="";return;}
+   matricula.value=dados.matricula; nome.value=dados.nome; email.value=dados.email;
+   retorno.textContent="Cadastro localizado: "+dados.posto_graduacao+" · "+dados.unidade+" · Pelotão "+dados.pelotao+".";
+  }catch(e){retorno.textContent="Não foi possível consultar o cadastro. Tente novamente.";ultima="";}
+ }
+ matricula.addEventListener("input",()=>{clearTimeout(timer);ultima="";timer=setTimeout(buscar,350);});
+ matricula.addEventListener("change",buscar);matricula.addEventListener("blur",buscar);
+});
+</script>{% endblock %}
