@@ -331,6 +331,11 @@ def nova_solicitacao(request):
                         messages.error(request, "Para permuta, selecione outro policial cadastrado.")
                         return render(request, "gestao/solicitacao_form.html", {"form": form, "policiais_disponiveis": Policial.objects.select_related("user").exclude(user=request.user).order_by("user__first_name")})
                     TramitacaoSolicitacao.objects.create(solicitacao=obj, solicitado=solicitado.user, status_aceite="aguardando")
+                    if solicitado.user.email:
+                        try:
+                            send_mail("Confirmação de permuta – SOLIS 95ª CIPM", f"Você foi indicado(a) como policial solicitado na permuta {obj.protocolo}. Entre no SOLIS para consultar e aceitar ou recusar: {request.build_absolute_uri(reverse(chr(100)+chr(101)+chr(116)+chr(97)+chr(108)+chr(104)+chr(101)+chr(95)+chr(115)+chr(111)+chr(108)+chr(105)+chr(99)+chr(105)+chr(116)+chr(97)+chr(99)+chr(97)+chr(111), args=[obj.pk]))}", None, [solicitado.user.email], fail_silently=False)
+                        except Exception:
+                            logger.exception("Falha ao notificar policial solicitado na permuta %s", obj.protocolo)
                 else:
                     TramitacaoSolicitacao.objects.create(solicitacao=obj, status_aceite="nao_aplicavel")
                 for arquivo in arquivos:
@@ -404,7 +409,7 @@ def detalhe_solicitacao(request, pk):
     obj = get_object_or_404(Solicitacao, pk=pk)
     if obj.solicitante != request.user and not request.user.is_staff:
         return HttpResponseForbidden("Acesso não autorizado.")
-    return render(request, "gestao/detalhe_solicitacao.html", {"obj": obj})
+    return render(request, "gestao/detalhe_solicitacao.html", {"obj": obj, "codigo_pendente": request.session.get("solis_assinatura_pendente", {}).get("solicitacao_id") == obj.pk and request.session.get("solis_assinatura_pendente", {}).get("usuario_id") == request.user.pk})
 
 @login_required
 @login_required
