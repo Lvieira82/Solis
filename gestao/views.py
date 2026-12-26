@@ -1259,6 +1259,8 @@ def importar_escala_oficial(request):
                 if (fim-inicio).days>62:
                     raise ValueError("O período informado é maior que 62 dias.")
                 titulo=f"Escala oficial {inicio:%m/%Y} - 95ª CIPM"
+                if EscalaServico.objects.filter(data__range=(inicio,fim), importacao__isnull=False).exists():
+                    raise ValueError("Já existe uma escala oficial importada para parte desse período. Para evitar duplicidade, a substituição deve ser feita pela gestão após conferência.")
                 imp=ImportacaoEscala.objects.create(titulo=titulo,arquivo=arquivo,periodo_inicio=inicio,periodo_fim=fim,importada_por=request.user)
                 for codigo in ["A1","A2","A3","A4","A5","A6","A7","A8","A9","A10","A11","A12","A13","A14","B1","B2","B3","B4","B5","B6","B7","B8","C1","C2","C3","C4","C5","C6","C7","C8","C9","D1","D2","D3","D4","E1","E2","E3","E4","E5","F1","F2","G1","G2","G3","G4","H1","H2","I1","I2","J1","L1","L2","M1","M2"]:
                     horario,hd,hn=_codigo_legendado(codigo)
@@ -1353,6 +1355,10 @@ def escala_digital(request, importacao_id=None):
             messages.error(request,"Registro de dispensa autorizada não pode ser editado manualmente.")
         else:
             item.codigo_original=request.POST.get("codigo","").strip().upper()
+            codigos_validos=[f"{p}{n}" for p,limite in [("A",14),("B",8),("C",9),("D",4),("E",5),("F",2),("G",4),("H",2),("I",2),("J",1),("L",2),("M",2)] for n in range(1,limite+1)]
+            if item.codigo_original and item.codigo_original not in codigos_validos and item.codigo_original not in ["F","LE","CA","JMS","T","AP","FE","TAP","AG","EC","AO","I","TR","LM","CR","DE"]:
+                messages.error(request,"Código não consta na legenda oficial. Nenhuma alteração foi salva.")
+                return redirect("escala_digital",importacao_id=imp.pk)
             item.funcao=request.POST.get("funcao","").strip()
             item.grupo=request.POST.get("grupo","").strip()
             item.observacao=request.POST.get("observacao","").strip()
