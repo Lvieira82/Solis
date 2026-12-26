@@ -38,6 +38,9 @@ class Solicitacao(models.Model):
     # Não usar choices fixas aqui, pois isso rejeita modalidades cadastradas no sistema.
     tipo = models.CharField(max_length=120)
     descricao = models.TextField()
+    # Datas dos dois serviços envolvidos na permuta; preenchidas obrigatoriamente nesse tipo.
+    data_servico_solicitante = models.DateField(null=True, blank=True)
+    data_servico_solicitado = models.DateField(null=True, blank=True)
     data_criacao = models.DateTimeField(default=timezone.now)
     etapa = models.CharField(max_length=20, choices=ETAPAS, default="spo")
     parecer_spo = models.TextField(blank=True)
