@@ -2,6 +2,7 @@ from django.urls import path
 from . import views
 urlpatterns = [
     path("administracao/", views.admin_cadastros, name="admin_cadastros"),
+    path("administracao/importar-policiais/", views.importar_policiais_csv, name="importar_policiais_csv"),
     path("administracao/tipos/novo/", views.cadastrar_tipo_solicitacao, name="cadastrar_tipo_solicitacao"),
     path("administracao/tipos/<int:pk>/excluir/", views.excluir_tipo_solicitacao, name="excluir_tipo_solicitacao"),
     path("administracao/usuarios/novo/", views.usuario_novo, name="usuario_novo"),
