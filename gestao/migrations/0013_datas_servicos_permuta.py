@@ -5,12 +5,12 @@ class Migration(migrations.Migration):
     operations = [
         migrations.AddField(
             model_name="solicitacao",
-            name="data_servico_solicitante",
+            name="data_servico_solicitado",
             field=models.DateField(blank=True, null=True),
         ),
         migrations.AddField(
             model_name="solicitacao",
-            name="data_servico_solicitado",
+            name="data_servico_solicitante",
             field=models.DateField(blank=True, null=True),
         ),
     ]
