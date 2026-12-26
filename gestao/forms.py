@@ -27,6 +27,7 @@ class SolicitacaoForm(forms.ModelForm):
             "Folga",
             "Licença-prêmio",
             "Outras",
+            "Permuta de serviço",
         ]
         for nome in iniciais:
             TipoSolicitacao.objects.get_or_create(nome=nome)
