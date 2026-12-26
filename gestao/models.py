@@ -246,7 +246,7 @@ class EscalaPolicial(models.Model):
     nome_importado = models.CharField(max_length=180, blank=True)
     status = models.CharField(max_length=20, choices=STATUS, default="escalado")
     observacao = models.CharField(max_length=255, blank=True)
-    numero_ordem = models.CharField(max_length=12, blank=True)
+    numero_ordem = models.CharField(max_length=40, blank=True)
     secao = models.CharField(max_length=180, blank=True)
     grupo = models.CharField(max_length=30, blank=True)
     funcao = models.CharField(max_length=120, blank=True)
