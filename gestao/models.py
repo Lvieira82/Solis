@@ -161,3 +161,71 @@ class AssinaturaEletronica(models.Model):
     assinado_em = models.DateTimeField(default=timezone.now)
     ip_origem = models.GenericIPAddressField(null=True, blank=True)
     user_agent = models.CharField(max_length=255, blank=True)
+
+
+class ConcessaoDispensa(models.Model):
+    """Concessão individual de créditos de dispensa pelo Comandante."""
+    comandante = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="dispensas_concedidas")
+    motivo = models.TextField()
+    prazo_inicio = models.DateField(null=True, blank=True)
+    prazo_fim = models.DateField(null=True, blank=True)
+    bloqueio_inicio = models.DateField(null=True, blank=True)
+    bloqueio_fim = models.DateField(null=True, blank=True)
+    criada_em = models.DateTimeField(default=timezone.now)
+
+    def __str__(self):
+        return f"Concessão {self.pk} - {self.motivo[:40]}"
+
+
+class CreditoDispensa(models.Model):
+    concessao = models.ForeignKey(ConcessaoDispensa, on_delete=models.PROTECT, related_name="creditos")
+    policial = models.ForeignKey(Policial, on_delete=models.PROTECT, related_name="creditos_dispensa")
+    quantidade_concedida = models.PositiveIntegerField()
+    quantidade_utilizada = models.PositiveIntegerField(default=0)
+    criado_em = models.DateTimeField(default=timezone.now)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=["concessao", "policial"], name="uniq_concessao_policial")]
+
+    @property
+    def saldo(self):
+        return max(0, self.quantidade_concedida - self.quantidade_utilizada)
+
+
+class EscalaServico(models.Model):
+    data = models.DateField(unique=True)
+    titulo = models.CharField(max_length=120, default="Escala de teste")
+    ambiente_teste = models.BooleanField(default=True)
+    criada_por = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)
+    criada_em = models.DateTimeField(default=timezone.now)
+
+    class Meta:
+        ordering = ["data"]
+
+    def __str__(self):
+        return f"{self.titulo} - {self.data:%d/%m/%Y}"
+
+
+class EscalaPolicial(models.Model):
+    STATUS = [("escalado", "Escalado"), ("dispensado", "Dispensado")]
+    escala = models.ForeignKey(EscalaServico, on_delete=models.CASCADE, related_name="integrantes")
+    policial = models.ForeignKey(Policial, on_delete=models.PROTECT, related_name="itens_escala")
+    status = models.CharField(max_length=20, choices=STATUS, default="escalado")
+    observacao = models.CharField(max_length=255, blank=True)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=["escala", "policial"], name="uniq_escala_policial")]
+
+
+class UtilizacaoDispensa(models.Model):
+    STATUS = [("autorizada", "Autorizada"), ("cancelada", "Cancelada")]
+    credito = models.ForeignKey(CreditoDispensa, on_delete=models.PROTECT, related_name="utilizacoes")
+    policial = models.ForeignKey(Policial, on_delete=models.PROTECT, related_name="dispensas_utilizadas")
+    escala = models.ForeignKey(EscalaServico, on_delete=models.PROTECT, related_name="dispensas")
+    data_utilizacao = models.DateField()
+    status = models.CharField(max_length=20, choices=STATUS, default="autorizada")
+    solicitada_em = models.DateTimeField(default=timezone.now)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=["policial", "data_utilizacao"], name="uniq_dispensa_policial_dia")]
+        ordering = ["data_utilizacao", "solicitada_em"]
