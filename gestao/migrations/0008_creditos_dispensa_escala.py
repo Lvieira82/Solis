@@ -51,7 +51,7 @@ class Migration(migrations.Migration):
             ("credito", models.ForeignKey(on_delete=django.db.models.deletion.PROTECT, related_name="utilizacoes", to="gestao.creditodispensa")),
             ("escala", models.ForeignKey(on_delete=django.db.models.deletion.PROTECT, related_name="dispensas", to="gestao.escalaservico")),
             ("policial", models.ForeignKey(on_delete=django.db.models.deletion.PROTECT, related_name="dispensas_utilizadas", to="gestao.policial")),
-        ]),
+        ], options={"ordering": ["data_utilizacao", "solicitada_em"]}),
         migrations.AddConstraint(model_name="creditodispensa", constraint=models.UniqueConstraint(fields=("concessao", "policial"), name="uniq_concessao_policial")),
         migrations.AddConstraint(model_name="escalapolicial", constraint=models.UniqueConstraint(fields=("escala", "policial"), name="uniq_escala_policial")),
         migrations.AddConstraint(model_name="utilizacaodispensa", constraint=models.UniqueConstraint(fields=("policial", "data_utilizacao"), name="uniq_dispensa_policial_dia")),
