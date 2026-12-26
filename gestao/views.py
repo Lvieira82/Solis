@@ -19,7 +19,7 @@ from django.urls import reverse
 from django.utils.http import url_has_allowed_host_and_scheme
 from django.utils import timezone
 from .forms import SolicitacaoForm, AbonoForm
-from .models import Solicitacao, Abono, Policial, PerfilUsuario, RegistroAuditoria, TipoSolicitacao, CodigoRecuperacaoSenha, AnexoSolicitacao, TramitacaoSolicitacao, CodigoAssinatura, AssinaturaEletronica
+from .models import Solicitacao, Abono, Policial, PerfilUsuario, RegistroAuditoria, TipoSolicitacao, CodigoRecuperacaoSenha, AnexoSolicitacao, TramitacaoSolicitacao, CodigoAssinatura, AssinaturaEletronica, ConcessaoDispensa, CreditoDispensa, EscalaServico, EscalaPolicial, UtilizacaoDispensa
 from .notifications import enviar_whatsapp_modelo
 
 def login_view(request):
@@ -998,3 +998,152 @@ def assinar_solicitacao(request, pk):
     request.session["solis_assinatura_pendente"] = {"solicitacao_id": pk, "usuario_id": request.user.pk}
     messages.info(request, "Código enviado. Informe-o no campo de confirmação para concluir a assinatura.")
     return redirect("detalhe_solicitacao", pk=pk)
+
+
+def comandante_required(view):
+    from functools import wraps
+    @wraps(view)
+    @login_required
+    def _wrapped(request, *args, **kwargs):
+        autorizado = request.user.is_superuser or request.user.is_staff or request.user.groups.filter(name__in=["Comandante", "Gestor Master"]).exists()
+        if not autorizado:
+            return HttpResponseForbidden("Acesso exclusivo ao Comandante.")
+        return view(request, *args, **kwargs)
+    return _wrapped
+
+
+@comandante_required
+def conceder_dispensas(request):
+    policiais = Policial.objects.select_related("user").order_by("user__first_name", "matricula")
+    if request.method == "POST":
+        matricula = request.POST.get("matricula", "").strip()
+        motivo = request.POST.get("motivo", "").strip()
+        quantidade = request.POST.get("quantidade", "").strip()
+        modalidade = request.POST.get("modalidade", "indeterminado")
+        inicio = request.POST.get("prazo_inicio") or None
+        fim = request.POST.get("prazo_fim") or None
+        bloqueio_inicio = request.POST.get("bloqueio_inicio") or None
+        bloqueio_fim = request.POST.get("bloqueio_fim") or None
+        policial = policiais.filter(matricula=matricula).first()
+        erros = []
+        try:
+            quantidade = int(quantidade)
+            if quantidade < 1:
+                raise ValueError
+        except (TypeError, ValueError):
+            quantidade = 0
+            erros.append("Informe uma quantidade de dispensas maior que zero.")
+        if not policial:
+            erros.append("Matrícula não encontrada.")
+        if not motivo:
+            erros.append("Informe o motivo da concessão.")
+        if modalidade == "periodo" and (not inicio or not fim or inicio > fim):
+            erros.append("Informe um período válido para utilização.")
+        if modalidade not in ("indeterminado", "periodo"):
+            erros.append("Modalidade de prazo inválida.")
+        if bool(bloqueio_inicio) != bool(bloqueio_fim) or (bloqueio_inicio and bloqueio_inicio > bloqueio_fim):
+            erros.append("Informe corretamente o período em que não será permitido solicitar.")
+        if erros:
+            for erro in erros:
+                messages.error(request, erro)
+        else:
+            with transaction.atomic():
+                concessao = ConcessaoDispensa.objects.create(
+                    comandante=request.user, motivo=motivo,
+                    prazo_inicio=inicio if modalidade == "periodo" else None,
+                    prazo_fim=fim if modalidade == "periodo" else None,
+                    bloqueio_inicio=bloqueio_inicio, bloqueio_fim=bloqueio_fim,
+                )
+                CreditoDispensa.objects.create(concessao=concessao, policial=policial, quantidade_concedida=quantidade)
+                RegistroAuditoria.objects.create(usuario=request.user, acao="Concessão de dispensas", objeto=policial.matricula, detalhes=f"{quantidade} crédito(s); motivo: {motivo}")
+            messages.success(request, f"{quantidade} dispensa(s) concedida(s) a {policial.user.get_full_name() or policial.matricula}.")
+            return redirect("conceder_dispensas")
+    creditos = CreditoDispensa.objects.select_related("policial__user", "concessao").order_by("-criado_em")[:40]
+    return render(request, "gestao/conceder_dispensas.html", {"policiais": policiais, "creditos": creditos})
+
+
+@login_required
+def seus_creditos(request):
+    policial = get_object_or_404(Policial, user=request.user)
+    creditos = CreditoDispensa.objects.select_related("concessao").filter(policial=policial).order_by("-criado_em")
+    saldo = sum(c.saldo for c in creditos)
+    return render(request, "gestao/seus_creditos.html", {"creditos": creditos, "saldo": saldo})
+
+
+@comandante_required
+def escala_teste(request):
+    policiais = Policial.objects.select_related("user").order_by("user__first_name", "matricula")
+    if request.method == "POST":
+        acao = request.POST.get("acao")
+        data = request.POST.get("data", "")
+        try:
+            from datetime import date
+            dia = date.fromisoformat(data)
+        except (TypeError, ValueError):
+            messages.error(request, "Informe uma data válida.")
+            return redirect("escala_teste")
+        if acao == "criar":
+            titulo = request.POST.get("titulo", "").strip() or "Escala de teste"
+            EscalaServico.objects.get_or_create(data=dia, defaults={"titulo": titulo, "criada_por": request.user, "ambiente_teste": True})
+            messages.success(request, "Dia incluído na escala de teste.")
+        elif acao == "adicionar":
+            escala = get_object_or_404(EscalaServico, data=dia, ambiente_teste=True)
+            policial = policiais.filter(matricula=request.POST.get("matricula", "").strip()).first()
+            if not policial:
+                messages.error(request, "Matrícula não encontrada.")
+            else:
+                EscalaPolicial.objects.get_or_create(escala=escala, policial=policial, defaults={"status": "escalado"})
+                messages.success(request, "Policial incluído na escala de teste.")
+        return redirect("escala_teste")
+    escalas = EscalaServico.objects.filter(ambiente_teste=True).prefetch_related("integrantes__policial__user", "dispensas").order_by("-data")[:30]
+    return render(request, "gestao/escala_teste.html", {"escalas": escalas, "policiais": policiais})
+
+
+@login_required
+def solicitar_dispensa_autorizada(request):
+    if request.method != "POST":
+        return redirect("seus_creditos")
+    policial = get_object_or_404(Policial, user=request.user)
+    try:
+        from datetime import date
+        dia = date.fromisoformat(request.POST.get("data_utilizacao", ""))
+        credito_id = int(request.POST.get("credito_id", ""))
+    except (TypeError, ValueError):
+        messages.error(request, "Informe uma data válida.")
+        return redirect("seus_creditos")
+    with transaction.atomic():
+        escala = EscalaServico.objects.select_for_update().filter(data=dia, ambiente_teste=True).first()
+        if not escala:
+            messages.error(request, "Não existe escala de teste cadastrada para essa data.")
+            return redirect("seus_creditos")
+        credito = CreditoDispensa.objects.select_for_update().select_related("concessao").filter(pk=credito_id, policial=policial).first()
+        if not credito or credito.saldo < 1:
+            messages.error(request, "Você não possui saldo disponível neste crédito.")
+            return redirect("seus_creditos")
+        concessao = credito.concessao
+        if concessao.prazo_inicio and dia < concessao.prazo_inicio or concessao.prazo_fim and dia > concessao.prazo_fim:
+            messages.error(request, "A data está fora do prazo de utilização concedido.")
+            return redirect("seus_creditos")
+        if concessao.bloqueio_inicio and concessao.bloqueio_fim and concessao.bloqueio_inicio <= dia <= concessao.bloqueio_fim:
+            messages.error(request, "A data está dentro do período em que a utilização não é permitida.")
+            return redirect("seus_creditos")
+        integrante = EscalaPolicial.objects.select_for_update().filter(escala=escala, policial=policial, status="escalado").first()
+        if not integrante:
+            messages.error(request, "Você não está escalado nesta data de teste. A dispensa não foi registrada.")
+            return redirect("seus_creditos")
+        if UtilizacaoDispensa.objects.filter(policial=policial, data_utilizacao=dia, status="autorizada").exists():
+            messages.error(request, "Você já possui dispensa registrada nessa data.")
+            return redirect("seus_creditos")
+        total_dia = UtilizacaoDispensa.objects.filter(data_utilizacao=dia, status="autorizada").count()
+        if total_dia >= 2:
+            messages.error(request, "Limite diário atingido: já existem dois policiais dispensados nesta data.")
+            return redirect("seus_creditos")
+        UtilizacaoDispensa.objects.create(credito=credito, policial=policial, escala=escala, data_utilizacao=dia)
+        credito.quantidade_utilizada += 1
+        credito.save(update_fields=["quantidade_utilizada"])
+        integrante.status = "dispensado"
+        integrante.observacao = "Dispensa concedida pelo Comandante; utilização registrada automaticamente."
+        integrante.save(update_fields=["status", "observacao"])
+        RegistroAuditoria.objects.create(usuario=request.user, acao="Utilização de dispensa autorizada", objeto=policial.matricula, detalhes=f"Data: {dia:%d/%m/%Y}; escala piloto; ciência registrada sem nova assinatura.")
+    messages.success(request, "Dispensa registrada. A escala de teste foi atualizada e a chefia receberá o registro de ciência no histórico.")
+    return redirect("seus_creditos")
