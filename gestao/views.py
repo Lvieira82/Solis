@@ -1102,6 +1102,9 @@ def assinar_solicitacao(request, pk):
         return HttpResponseForbidden("Ação não permitida.")
     obj = get_object_or_404(Solicitacao, pk=pk)
     tramitacao = getattr(obj, "tramitacao", None)
+    if tramitacao and tramitacao.exige_aceite and obj.solicitante_id == request.user.pk:
+        messages.info(request, "Como solicitante da permuta, não é necessária nenhuma assinatura adicional. Aguarde a decisão do Comandante.")
+        return redirect("detalhe_solicitacao", pk=pk)
     permitido = obj.solicitante_id == request.user.pk or request.user.is_staff or (tramitacao and tramitacao.solicitado_id == request.user.pk)
     if not permitido:
         return HttpResponseForbidden("Você não participa desta solicitação.")
