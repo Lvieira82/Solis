@@ -1318,8 +1318,8 @@ def importar_escala_oficial(request):
                         policial=Policial.objects.filter(matricula=matricula).first()
                         ini,ter=_parse_data_intervalo(especificacao,inicio.year)
                         if not ini:
-                            if cod=="AO": ini=ter=inicio
-                            else: pendencias.append({"matricula":matricula,"nome":nome,"situacao":situacao,"observacao":"Período não indicado no PDF."}); continue
+                            pendencias.append({"matricula":matricula,"nome":nome,"situacao":situacao,"observacao":"Período não indicado no PDF; requer conferência da gestão."})
+                            continue
                         cursor=max(ini,inicio); limite=min(ter,fim)
                         while cursor<=limite:
                             escala,_=EscalaServico.objects.get_or_create(data=cursor,defaults={"titulo":titulo,"criada_por":request.user,"ambiente_teste":False,"importacao":imp})
