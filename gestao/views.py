@@ -1,6 +1,8 @@
 import logging
 logger = logging.getLogger(__name__)
 import os, re, secrets, hashlib
+from datetime import date
+from decimal import Decimal
 from datetime import timedelta
 from django.contrib import messages
 from django.contrib.auth.hashers import make_password, check_password
@@ -1194,3 +1196,172 @@ def consultar_policial_matricula(request):
         "pelotao": policial.pelotao or "",
         "telefone": policial.telefone or "",
     })
+
+
+def _codigo_legendado(codigo):
+    legenda = {
+        "A1":("08:00-12:00 / 14:00-18:00",8,0),"A2":("12:00-20:00",8,0),"A3":("07:00-12:00 / 13:00-16:00",8,0),
+        "A4":("08:00-12:00 / 13:00-17:00",8,0),"A5":("11:00-19:00",8,0),"A6":("07:00-15:00",8,0),
+        "A7":("06:00-14:00",8,0),"A8":("10:00-18:00",8,0),"A9":("08:00-16:00",8,0),
+        "A10":("14:00-22:00",8,0),"A11":("07:00-11:00 / 15:00-19:00",8,0),"A12":("09:00-17:00",8,0),
+        "A13":("15:00-23:00",7,1),"A14":("23:00-07:00",2,0),
+        "B1":("07:00-13:00",6,0),"B2":("13:00-19:00",6,0),"B3":("12:00-18:00",6,0),"B4":("16:00-22:00",6,0),
+        "B5":("11:00-17:00",6,0),"B6":("08:00-14:00",6,0),"B7":("15:00-21:00",6,0),"B8":("14:00-20:00",6,0),
+        "C1":("07:00-19:00",12,0),"C2":("19:00-07:00",5,7),"C3":("08:00-20:00",12,0),"C4":("20:00-08:00",5,7),
+        "C5":("07:00-12:00 / 13:00-20:00",12,0),"C6":("06:00-12:00 / 13:00-19:00",12,0),
+        "C7":("06:00-12:00 / 14:00-20:00",12,0),"C8":("06:30-18:30",12,0),"C9":("18:30-06:30",5,7),
+        "D1":("06:00-12:00 / 13:00-20:00",13,0),"D2":("07:00-20:00",13,0),"D3":("18:00-07:00",6,0),"D4":("18:30-07:30",6,0),
+        "E1":("08:00-12:00 / 13:00-16:00",7,0),"E2":("07:00-14:00",7,0),"E3":("13:00-20:00",0,7),
+        "E4":("14:00-21:00",0,7),"E5":("17:00-00:00",6,1),
+        "F1":("08:00-08:00 (24h)",17,7),"F2":("09:00-09:00 (24h)",17,7),
+        "G1":("16:00-08:00",9,7),"G2":("15:00-07:00",9,7),"G3":("07:00-23:00",15,1),"G4":("08:00-00:00",14,2),
+        "H1":("08:00-13:00",5,0),"H2":("13:00-18:00",5,0),"I1":("08:00-18:00",10,0),"I2":("09:00-19:00",10,0),
+        "J1":("11:00-07:00",13,7),"L1":("07:00-18:00",11,0),"L2":("07:30-18:30",11,0),
+        "M1":("08:00-12:00",4,0),"M2":("14:00-18:00",4,0),
+    }
+    return legenda.get((codigo or "").strip().upper(), ("",0,0))
+
+
+def _parse_data_intervalo(texto, ano):
+    import re
+    m = re.search(r"(\d{1,2})/(\d{1,2})\s*a\s*(\d{1,2})/(\d{1,2})(?:/(\d{4}))?", texto or "", re.I)
+    if not m:
+        return None, None
+    d1,m1,d2,m2,ano_fim=m.groups()
+    try:
+        inicio=date(int(ano),int(m1),int(d1))
+        fim=date(int(ano_fim or ano),int(m2),int(d2))
+        return inicio,fim
+    except ValueError:
+        return None,None
+
+
+@login_required
+def importar_escala_oficial(request):
+    if not (request.user.is_staff or request.user.is_superuser):
+        return HttpResponseForbidden("Acesso exclusivo à gestão.")
+    if request.method == "POST":
+        arquivo=request.FILES.get("arquivo")
+        if not arquivo or not arquivo.name.lower().endswith(".pdf"):
+            messages.error(request,"Selecione o PDF oficial da escala.")
+            return redirect("importar_escala_oficial")
+        try:
+            import pdfplumber
+            from datetime import date, timedelta
+            with pdfplumber.open(arquivo) as pdf:
+                texto="\n".join(p.extract_text() or "" for p in pdf.pages)
+                periodo=re.search(r"DE\s*(\d{2}/\d{2}/\d{4})\s*A\s*(\d{2}/\d{2}/\d{4})",texto,re.I)
+                if not periodo:
+                    raise ValueError("Não foi possível identificar o período no cabeçalho do PDF.")
+                inicio=date.fromisoformat("-".join(reversed(periodo.group(1).split("/"))))
+                fim=date.fromisoformat("-".join(reversed(periodo.group(2).split("/"))))
+                if (fim-inicio).days>62:
+                    raise ValueError("O período informado é maior que 62 dias.")
+                titulo=f"Escala oficial {inicio:%m/%Y} - 95ª CIPM"
+                imp=ImportacaoEscala.objects.create(titulo=titulo,arquivo=arquivo,periodo_inicio=inicio,periodo_fim=fim,importada_por=request.user)
+                pendencias=[]
+                total=0
+                for page_index in range(min(3,len(pdf.pages))):
+                    tables=pdf.pages[page_index].extract_tables()
+                    if not tables: continue
+                    table=tables[0]
+                    secao=""
+                    for row_index,row in enumerate(table):
+                        vals=[(x or "").replace("\n"," ").strip() for x in row]
+                        mat_idx=next((i for i,x in enumerate(vals) if re.fullmatch(r"\d{7,9}",x)),None)
+                        if mat_idx is None: continue
+                        nome_idx=mat_idx+1
+                        matricula=vals[mat_idx]
+                        nome=vals[nome_idx] if nome_idx<len(vals) else ""
+                        if not nome: continue
+                        if vals[0] and not re.fullmatch(r"\d{7,9}",vals[0]): secao=vals[0]
+                        if page_index==0:
+                            grupo=""
+                            funcao=vals[1] if len(vals)>1 else ""
+                            numero=vals[2] if len(vals)>2 else ""
+                        else:
+                            grupo=vals[1] if len(vals)>1 else ""
+                            funcao=vals[2] if len(vals)>2 else ""
+                            numero=vals[3] if len(vals)>3 else ""
+                        day_start=mat_idx+2
+                        policial=Policial.objects.filter(matricula=matricula).first()
+                        if not policial:
+                            pendencias.append({"matricula":matricula,"nome":nome,"secao":secao,"pagina":page_index+1})
+                        for offset in range((fim-inicio).days+1):
+                            dia=inicio+timedelta(days=offset)
+                            codigo=vals[day_start+offset].strip().upper() if day_start+offset<len(vals) else ""
+                            horario,hd,hn=_codigo_legendado(codigo)
+                            escala,_=EscalaServico.objects.get_or_create(data=dia,defaults={"titulo":titulo,"criada_por":request.user,"ambiente_teste":False,"importacao":imp})
+                            if escala.importacao_id!=imp.pk:
+                                escala.importacao=imp; escala.titulo=titulo; escala.ambiente_teste=False; escala.save(update_fields=["importacao","titulo","ambiente_teste"])
+                            EscalaPolicial.objects.create(
+                                escala=escala,policial=policial,matricula_importada=matricula,nome_importado=nome,
+                                numero_ordem=numero,secao=secao,grupo=grupo,funcao=funcao,
+                                codigo_original=codigo,horario_original=horario,horas_diurnas=hd,horas_noturnas=hn,
+                                horas_total=hd+hn,linha_origem=row_index+1,
+                                status="escalado" if codigo and horario else ("situacao" if codigo else "sem_escala"),
+                                observacao="Escala interna não detalhada neste documento." if "VIDE ESCALA" in codigo else "",
+                            )
+                        total+=1
+                # Registra afastamentos e demais situações funcionais constantes da página 4.
+                if len(pdf.pages)>3 and pdf.pages[3].extract_tables():
+                    for row in pdf.pages[3].extract_tables()[0]:
+                        vals=[(x or "").replace("\n"," ").strip() for x in row]
+                        if len(vals)<7 or not re.fullmatch(r"\d{7,9}",vals[4] or ""): continue
+                        cod,situacao,numero,matricula,nome,especificacao=vals[1:7]
+                        policial=Policial.objects.filter(matricula=matricula).first()
+                        ini,ter=_parse_data_intervalo(especificacao,inicio.year)
+                        if not ini:
+                            if cod=="AO": ini=ter=inicio
+                            else: pendencias.append({"matricula":matricula,"nome":nome,"situacao":situacao,"observacao":"Período não indicado no PDF."}); continue
+                        cursor=max(ini,inicio); limite=min(ter,fim)
+                        while cursor<=limite:
+                            escala,_=EscalaServico.objects.get_or_create(data=cursor,defaults={"titulo":titulo,"criada_por":request.user,"ambiente_teste":False,"importacao":imp})
+                            if escala.importacao_id!=imp.pk:
+                                escala.importacao=imp; escala.titulo=titulo; escala.ambiente_teste=False; escala.save(update_fields=["importacao","titulo","ambiente_teste"])
+                            EscalaPolicial.objects.create(escala=escala,policial=policial,matricula_importada=matricula,nome_importado=nome,numero_ordem=numero,secao="OUTRAS SITUAÇÕES",funcao=situacao,codigo_original=cod,status="situacao",observacao=especificacao,linha_origem=4)
+                            cursor+=timedelta(days=1)
+                        total+=1
+                imp.total_linhas=total
+                imp.vinculados=total-len(pendencias)
+                imp.nao_vinculados=len(pendencias)
+                imp.pendencias_vinculo=pendencias
+                imp.save(update_fields=["total_linhas","vinculados","nao_vinculados","pendencias_vinculo"])
+            messages.success(request,f"Escala importada: {total} registros de efetivo; {len(pendencias)} matrícula(s) precisam de vínculo no cadastro.")
+            return redirect("escala_digital", importacao_id=imp.pk)
+        except Exception as exc:
+            logger.exception("Falha na importação da escala oficial")
+            messages.error(request,f"Falha na importação: {exc}")
+            return redirect("importar_escala_oficial")
+    return render(request,"gestao/importar_escala.html")
+
+
+@login_required
+def escala_digital(request, importacao_id=None):
+    if not (request.user.is_staff or request.user.is_superuser):
+        return HttpResponseForbidden("Acesso exclusivo à gestão.")
+    importacoes=ImportacaoEscala.objects.all()
+    imp=get_object_or_404(ImportacaoEscala,pk=importacao_id) if importacao_id else importacoes.first()
+    if not imp: return render(request,"gestao/escala_digital.html",{"importacoes":importacoes,"imp":None})
+    if request.method=="POST":
+        item=get_object_or_404(EscalaPolicial,pk=request.POST.get("item_id"),escala__importacao=imp)
+        if item.status=="dispensado":
+            messages.error(request,"Registro de dispensa autorizada não pode ser editado manualmente.")
+        else:
+            item.codigo_original=request.POST.get("codigo","").strip().upper()
+            item.funcao=request.POST.get("funcao","").strip()
+            item.grupo=request.POST.get("grupo","").strip()
+            item.observacao=request.POST.get("observacao","").strip()
+            horario,hd,hn=_codigo_legendado(item.codigo_original)
+            item.horario_original=horario
+            item.horas_diurnas=hd; item.horas_noturnas=hn; item.horas_total=hd+hn
+            item.status="escalado" if item.codigo_original and horario else ("situacao" if item.codigo_original else "sem_escala")
+            item.save()
+            RegistroAuditoria.objects.create(usuario=request.user,acao="Edição da escala digital",objeto=f"{item.matricula_importada} - {item.escala.data}",detalhes=f"Código {item.codigo_original}; função {item.funcao}")
+            messages.success(request,"Escala atualizada e alteração registrada no histórico.")
+        return redirect("escala_digital",importacao_id=imp.pk)
+    dias=imp.dias.prefetch_related("integrantes").order_by("data")
+    dia_selecionado=request.GET.get("dia")
+    dia_obj=dias.filter(data=dia_selecionado).first() if dia_selecionado else dias.first()
+    itens=dia_obj.integrantes.all().order_by("secao","grupo","numero_ordem","nome_importado") if dia_obj else []
+    return render(request,"gestao/escala_digital.html",{"importacoes":importacoes,"imp":imp,"dias":dias,"dia_obj":dia_obj,"itens":itens})
