@@ -9,12 +9,14 @@ class SolicitacaoForm(forms.ModelForm):
 
     class Meta:
         model = Solicitacao
-        fields = ["tipo", "descricao"]
+        fields = ["tipo", "descricao", "data_servico_solicitante", "data_servico_solicitado"]
         widgets = {
             "descricao": forms.Textarea(attrs={
                 "class": "field", "rows": 6,
                 "placeholder": "Descreva os detalhes da solicitação..."
             }),
+            "data_servico_solicitante": forms.DateInput(attrs={"class": "field", "type": "date"}),
+            "data_servico_solicitado": forms.DateInput(attrs={"class": "field", "type": "date"}),
         }
 
     def __init__(self, *args, **kwargs):
@@ -43,6 +45,15 @@ class SolicitacaoForm(forms.ModelForm):
             self.add_error("descricao", "Informe os detalhes da solicitação.")
         if data.get("tipo") and not TipoSolicitacao.objects.filter(nome=data["tipo"], ativo=True).exists():
             self.add_error("tipo", "Este tipo de solicitação não está disponível.")
+        if "permuta" in (data.get("tipo") or "").lower():
+            data_solicitante = data.get("data_servico_solicitante")
+            data_solicitado = data.get("data_servico_solicitado")
+            if not data_solicitante:
+                self.add_error("data_servico_solicitante", "Informe a data do serviço que você deseja permutar.")
+            if not data_solicitado:
+                self.add_error("data_servico_solicitado", "Informe a data do serviço que o outro policial realizará em troca.")
+            if data_solicitante and data_solicitado and data_solicitante == data_solicitado:
+                self.add_error("data_servico_solicitado", "As datas dos serviços precisam ser diferentes.")
         return data
 
 class AbonoForm(forms.ModelForm):
