@@ -12,11 +12,19 @@
 <p><b>Policial indicado:</b> {{ obj.tramitacao.solicitado.get_full_name|default:obj.tramitacao.solicitado.username }}</p>
 {% if obj.tramitacao.status_aceite == "aguardando" %}
 {% if obj.tramitacao.solicitado_id == user.id %}
-<p>Você foi indicado para esta permuta. Leia os dados e escolha uma das opções abaixo. Esta resposta registra apenas seu aceite ou recusa; não é uma assinatura eletrônica.</p>
+<p>Você foi indicado para esta permuta. Após o login, basta aceitar ou recusar. Se aceitar, receberá um código para confirmar a assinatura digital.</p>
+{% if codigo_aceite_pendente %}
+<form method="post" action="{% url 'aceitar_permutas' obj.pk %}">{% csrf_token %}
+<input type="hidden" name="decisao" value="aceita">
+<label>Código de confirmação enviado ao seu e-mail<input class="field" name="codigo" inputmode="numeric" maxlength="6" pattern="[0-9]{6}" required autocomplete="one-time-code"></label>
+<button class="btn primary">Confirmar aceite e assinar</button>
+</form>
+{% else %}
 <form method="post" action="{% url 'aceitar_permutas' obj.pk %}">{% csrf_token %}
 <button class="btn primary" name="decisao" value="aceita">Aceitar permuta</button>
 <button class="btn secondary" name="decisao" value="recusada">Recusar permuta</button>
 </form>
+{% endif %}
 {% else %}<p class="status">Aguardando resposta do policial indicado.</p>{% endif %}
 {% elif obj.tramitacao.status_aceite == "aceita" %}
 <p style="color:#237a45;font-weight:700">Permuta aceita pelo policial indicado.</p>
@@ -24,7 +32,7 @@
 </section>
 {% endif %}
 {% if not obj.tramitacao or not obj.tramitacao.exige_aceite or obj.tramitacao.status_aceite == "aceita" %}
-<h3>Assinaturas eletrônicas</h3>{% for assinatura in obj.assinaturas.all %}<p><b>{{ assinatura.posto_graduacao }} {{ assinatura.nome_completo }}</b><br>{{ assinatura.cargo }} · {{ assinatura.assinado_em|date:"d/m/Y H:i" }}<br><small>Hash: {{ assinatura.registro_hash|slice:":16" }}…</small></p>{% empty %}<p class="muted">Nenhuma assinatura registrada.</p>{% endfor %}<form method="post" action="{% url "assinar_solicitacao" obj.pk %}">{% csrf_token %}<label>Senha de acesso<input class="field" type="password" name="senha" required autocomplete="current-password"></label>{% if codigo_pendente %}<label>Código enviado ao e-mail<input class="field" name="codigo" inputmode="numeric" maxlength="6" pattern="[0-9]{6}" required></label><button class="btn primary">Confirmar assinatura</button>{% else %}<button class="btn primary">Solicitar código e assinar</button>{% endif %}</form>{% endif %}
+<h3>Assinaturas eletrônicas</h3>{% for assinatura in obj.assinaturas.all %}<p><b>{{ assinatura.posto_graduacao }} {{ assinatura.nome_completo }}</b><br>{{ assinatura.cargo }} · {{ assinatura.assinado_em|date:"d/m/Y H:i" }}<br><small>Hash: {{ assinatura.registro_hash|slice:":16" }}…</small></p>{% empty %}<p class="muted">Nenhuma assinatura registrada.</p>{% endfor %}{% if not obj.tramitacao or not obj.tramitacao.exige_aceite or obj.solicitante_id == user.id %}<form method="post" action="{% url "assinar_solicitacao" obj.pk %}">{% csrf_token %}<label>Senha de acesso<input class="field" type="password" name="senha" required autocomplete="current-password"></label>{% if codigo_pendente %}<label>Código enviado ao e-mail<input class="field" name="codigo" inputmode="numeric" maxlength="6" pattern="[0-9]{6}" required></label><button class="btn primary">Confirmar assinatura</button>{% else %}<button class="btn primary">Solicitar código e assinar</button>{% endif %}</form>{% endif %}{% endif %}
 <h3>Comprovantes anexados</h3>
 {% with anexos=obj.anexos.all %}
 {% if anexos %}
