@@ -250,7 +250,7 @@ class EscalaPolicial(models.Model):
     secao = models.CharField(max_length=180, blank=True)
     grupo = models.CharField(max_length=30, blank=True)
     funcao = models.CharField(max_length=120, blank=True)
-    codigo_original = models.CharField(max_length=12, blank=True)
+    codigo_original = models.CharField(max_length=40, blank=True)
     horario_original = models.CharField(max_length=160, blank=True)
     horas_diurnas = models.DecimalField(max_digits=5, decimal_places=2, default=0)
     horas_noturnas = models.DecimalField(max_digits=5, decimal_places=2, default=0)
