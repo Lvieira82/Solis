@@ -4,7 +4,8 @@
 <section class="panel">
 <div class="eyebrow">DETALHES DA SOLICITAÇÃO</div><h1>{{ obj.tipo }}</h1>
 <p class="muted">Protocolo {{ obj.protocolo }}</p>
-<div class="detail"><b>Solicitante</b><span>{{ obj.solicitante.get_full_name|default:obj.solicitante.username }}</span><b>Data</b><span>{{ obj.data_criacao|date:"d/m/Y H:i" }}</span><b>Situação</b><span>{{ obj.get_etapa_display }}</span><b>Descrição</b><span>{{ obj.descricao|linebreaksbr }}</span></div>
+<div class="detail"><b>Solicitante</b><span>{{ obj.solicitante.get_full_name|default:obj.solicitante.username }}</span><b>Data</b><span>{{ obj.data_criacao|date:"d/m/Y H:i" }}</span><b>Situação</b><span>{{ obj.get_etapa_display }}</span><b>Descrição</b><span>{{ obj.descricao|linebreaksbr }}</span>
+{% if "permuta" in obj.tipo|lower %}<b>Data do serviço do solicitante</b><span>{{ obj.data_servico_solicitante|date:"d/m/Y"|default:"Não informada" }}</span><b>Data do serviço do policial indicado</b><span>{{ obj.data_servico_solicitado|date:"d/m/Y"|default:"Não informada" }}</span>{% endif %}</div>
 {% if obj.tramitacao and obj.tramitacao.solicitado %}
 <section class="panel" style="margin:20px 0;border-left:5px solid #8f7c6e">
 <h2>Resposta à permuta</h2>
