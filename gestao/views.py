@@ -1296,6 +1296,8 @@ def importar_escala_oficial(request):
                         for offset in range((fim-inicio).days+1):
                             dia=inicio+timedelta(days=offset)
                             codigo=vals[day_start+offset].strip().upper() if day_start+offset<len(vals) else ""
+                            if any("VIDE ESCALA INTERNA DA SOINT" in (x or "").upper() for x in vals[day_start:day_start+(fim-inicio).days+1]):
+                                codigo="VIDE ESCALA INTERNA DA SOINT"
                             horario,hd,hn=_codigo_legendado(codigo)
                             escala,_=EscalaServico.objects.get_or_create(data=dia,defaults={"titulo":titulo,"criada_por":request.user,"ambiente_teste":False,"importacao":imp})
                             if escala.importacao_id!=imp.pk:
