@@ -265,13 +265,18 @@ def perfil(request):
 def dashboard(request):
     minhas = Solicitacao.objects.filter(solicitante=request.user).order_by("-data_criacao")
     abonos = Abono.objects.filter(solicitante=request.user).order_by("-data_criacao")
+    policial = Policial.objects.filter(user=request.user).first()
+    creditos_dispensa = CreditoDispensa.objects.select_related("concessao").filter(policial=policial).order_by("-criado_em") if policial else CreditoDispensa.objects.none()
+    saldo_dispensas = sum(c.saldo for c in creditos_dispensa)
     return render(request, "gestao/dashboard.html", {
         "solicitacoes": minhas[:8], "abonos": abonos[:8],
         "total_solicitacoes": minhas.count(),
         "pendentes": minhas.exclude(etapa__in=["concluida", "indeferida"]).count(),
         "abonos_pendentes": abonos.filter(status="aguardando_aceite").count(),
-        "policial": Policial.objects.filter(user=request.user).first(),
+        "policial": policial,
         "perfil_usuario": PerfilUsuario.objects.filter(usuario=request.user).first(),
+        "creditos_dispensa": creditos_dispensa,
+        "saldo_dispensas": saldo_dispensas,
     })
 
 @login_required
