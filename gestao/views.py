@@ -21,7 +21,7 @@ from django.urls import reverse
 from django.utils.http import url_has_allowed_host_and_scheme
 from django.utils import timezone
 from .forms import SolicitacaoForm, AbonoForm
-from .models import Solicitacao, Abono, Policial, PerfilUsuario, RegistroAuditoria, TipoSolicitacao, CodigoRecuperacaoSenha, AnexoSolicitacao, TramitacaoSolicitacao, CodigoAssinatura, AssinaturaEletronica, ConcessaoDispensa, CreditoDispensa, EscalaServico, EscalaPolicial, UtilizacaoDispensa, ImportacaoEscala
+from .models import Solicitacao, Abono, Policial, PerfilUsuario, RegistroAuditoria, TipoSolicitacao, CodigoRecuperacaoSenha, AnexoSolicitacao, TramitacaoSolicitacao, CodigoAssinatura, AssinaturaEletronica, ConcessaoDispensa, CreditoDispensa, EscalaServico, EscalaPolicial, UtilizacaoDispensa, ImportacaoEscala, CodigoJornada
 from .notifications import enviar_whatsapp_modelo
 
 def login_view(request):
@@ -1260,6 +1260,9 @@ def importar_escala_oficial(request):
                     raise ValueError("O período informado é maior que 62 dias.")
                 titulo=f"Escala oficial {inicio:%m/%Y} - 95ª CIPM"
                 imp=ImportacaoEscala.objects.create(titulo=titulo,arquivo=arquivo,periodo_inicio=inicio,periodo_fim=fim,importada_por=request.user)
+                for codigo in ["A1","A2","A3","A4","A5","A6","A7","A8","A9","A10","A11","A12","A13","A14","B1","B2","B3","B4","B5","B6","B7","B8","C1","C2","C3","C4","C5","C6","C7","C8","C9","D1","D2","D3","D4","E1","E2","E3","E4","E5","F1","F2","G1","G2","G3","G4","H1","H2","I1","I2","J1","L1","L2","M1","M2"]:
+                    horario,hd,hn=_codigo_legendado(codigo)
+                    CodigoJornada.objects.update_or_create(codigo=codigo,defaults={"horario":horario,"horas_diurnas":hd,"horas_noturnas":hn})
                 pendencias=[]
                 total=0
                 for page_index in range(min(3,len(pdf.pages))):
