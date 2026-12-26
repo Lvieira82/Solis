@@ -1139,9 +1139,9 @@ def solicitar_dispensa_autorizada(request):
         messages.error(request, "Informe uma data válida.")
         return redirect("seus_creditos")
     with transaction.atomic():
-        escala = EscalaServico.objects.select_for_update().filter(data=dia, ambiente_teste=True).first()
+        escala = EscalaServico.objects.select_for_update().filter(data=dia, ambiente_teste=False, importacao__isnull=False).first()
         if not escala:
-            messages.error(request, "Não existe escala de teste cadastrada para essa data.")
+            messages.error(request, "Não existe escala oficial importada para essa data.")
             return redirect("seus_creditos")
         credito = CreditoDispensa.objects.select_for_update().select_related("concessao").filter(pk=credito_id, policial=policial).first()
         if not credito or credito.saldo < 1:
@@ -1154,8 +1154,8 @@ def solicitar_dispensa_autorizada(request):
         if concessao.bloqueio_inicio and concessao.bloqueio_fim and concessao.bloqueio_inicio <= dia <= concessao.bloqueio_fim:
             messages.error(request, "A data está dentro do período em que a utilização não é permitida.")
             return redirect("seus_creditos")
-        integrante = EscalaPolicial.objects.select_for_update().filter(escala=escala, policial=policial, status="escalado").first()
-        if not integrante:
+        integrantes = list(EscalaPolicial.objects.select_for_update().filter(escala=escala, policial=policial, status="escalado").exclude(codigo_original=""))
+        if not integrantes:
             messages.error(request, "Você não está escalado nesta data de teste. A dispensa não foi registrada.")
             return redirect("seus_creditos")
         if UtilizacaoDispensa.objects.filter(policial=policial, data_utilizacao=dia, status="autorizada").exists():
@@ -1168,9 +1168,10 @@ def solicitar_dispensa_autorizada(request):
         UtilizacaoDispensa.objects.create(credito=credito, policial=policial, escala=escala, data_utilizacao=dia)
         credito.quantidade_utilizada += 1
         credito.save(update_fields=["quantidade_utilizada"])
-        integrante.status = "dispensado"
-        integrante.observacao = "Dispensa concedida pelo Comandante; utilização registrada automaticamente."
-        integrante.save(update_fields=["status", "observacao"])
+        for integrante in integrantes:
+            integrante.status = "dispensado"
+            integrante.observacao = "Dispensa concedida pelo Comandante; utilização registrada automaticamente."
+            integrante.save(update_fields=["status", "observacao"])
         RegistroAuditoria.objects.create(usuario=request.user, acao="Utilização de dispensa autorizada", objeto=policial.matricula, detalhes=f"Data: {dia:%d/%m/%Y}; escala piloto; ciência registrada sem nova assinatura.")
     messages.success(request, "Dispensa registrada. A escala de teste foi atualizada e a chefia receberá o registro de ciência no histórico.")
     return redirect("seus_creditos")
