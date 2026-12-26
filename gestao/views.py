@@ -13,7 +13,7 @@ from django.utils.encoding import force_bytes
 from django.utils.http import urlsafe_base64_encode
 from django.contrib.auth.decorators import login_required
 from django.core.mail import send_mail
-from django.http import HttpResponse, HttpResponseForbidden, FileResponse
+from django.http import HttpResponse, HttpResponseForbidden, FileResponse, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils.http import url_has_allowed_host_and_scheme
@@ -1147,3 +1147,25 @@ def solicitar_dispensa_autorizada(request):
         RegistroAuditoria.objects.create(usuario=request.user, acao="Utilização de dispensa autorizada", objeto=policial.matricula, detalhes=f"Data: {dia:%d/%m/%Y}; escala piloto; ciência registrada sem nova assinatura.")
     messages.success(request, "Dispensa registrada. A escala de teste foi atualizada e a chefia receberá o registro de ciência no histórico.")
     return redirect("seus_creditos")
+
+
+@login_required
+def consultar_policial_matricula(request):
+    """Retorna os dados funcionais para preenchimento automático de abono/permuta."""
+    matricula = (request.GET.get("matricula") or "").strip()
+    if not matricula:
+        return JsonResponse({"encontrado": False, "mensagem": "Informe a matrícula."}, status=400)
+    policial = Policial.objects.select_related("user").filter(matricula__iexact=matricula, user__is_active=True).first()
+    if not policial:
+        return JsonResponse({"encontrado": False, "mensagem": "Matrícula não localizada ou usuário inativo."}, status=404)
+    return JsonResponse({
+        "encontrado": True,
+        "id": policial.user_id,
+        "matricula": policial.matricula,
+        "nome": policial.user.get_full_name() or policial.user.get_username(),
+        "email": policial.user.email or "",
+        "posto_graduacao": policial.posto_graduacao or "",
+        "unidade": policial.unidade or "",
+        "pelotao": policial.pelotao or "",
+        "telefone": policial.telefone or "",
+    })
