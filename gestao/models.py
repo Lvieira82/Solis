@@ -203,6 +203,7 @@ class ImportacaoEscala(models.Model):
     total_linhas = models.PositiveIntegerField(default=0)
     vinculados = models.PositiveIntegerField(default=0)
     nao_vinculados = models.PositiveIntegerField(default=0)
+    pendencias_vinculo = models.JSONField(default=list, blank=True)
 
     class Meta:
         ordering = ["-importada_em"]
@@ -240,7 +241,9 @@ class EscalaServico(models.Model):
 class EscalaPolicial(models.Model):
     STATUS = [("escalado", "Escalado"), ("dispensado", "Dispensado"), ("situacao", "Outra situação"), ("sem_escala", "Sem escala publicada")]
     escala = models.ForeignKey(EscalaServico, on_delete=models.CASCADE, related_name="integrantes")
-    policial = models.ForeignKey(Policial, on_delete=models.PROTECT, related_name="itens_escala")
+    policial = models.ForeignKey(Policial, null=True, blank=True, on_delete=models.PROTECT, related_name="itens_escala")
+    matricula_importada = models.CharField(max_length=30, blank=True)
+    nome_importado = models.CharField(max_length=180, blank=True)
     status = models.CharField(max_length=20, choices=STATUS, default="escalado")
     observacao = models.CharField(max_length=255, blank=True)
     numero_ordem = models.CharField(max_length=12, blank=True)
