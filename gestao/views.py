@@ -9,7 +9,7 @@ from django.contrib.auth.hashers import make_password, check_password
 from django.contrib.auth.password_validation import validate_password
 from django.core.exceptions import ValidationError
 from django.db import transaction
-from django.contrib.auth import authenticate, login, logout
+from django.contrib.auth import authenticate, login, logout, get_user_model
 from django.contrib.auth.tokens import default_token_generator
 from django.utils.encoding import force_bytes
 from django.utils.http import urlsafe_base64_encode
@@ -314,7 +314,7 @@ def nova_solicitacao(request):
                 return render(request, "gestao/solicitacao_form.html", {"form": form})
 
             with transaction.atomic():
-                type(request.user).objects.select_for_update().get(pk=request.user.pk)
+                get_user_model().objects.select_for_update().get(pk=request.user.pk)
                 quantidade = Solicitacao.objects.filter(solicitante=request.user).count()
                 sequencial = quantidade + 1
                 agora = timezone.localtime()
