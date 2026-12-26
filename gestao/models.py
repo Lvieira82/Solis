@@ -192,8 +192,39 @@ class CreditoDispensa(models.Model):
         return max(0, self.quantidade_concedida - self.quantidade_utilizada)
 
 
+class ImportacaoEscala(models.Model):
+    titulo = models.CharField(max_length=180)
+    arquivo = models.FileField(upload_to="escalas/originais/%Y/%m/")
+    periodo_inicio = models.DateField()
+    periodo_fim = models.DateField()
+    importada_por = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)
+    importada_em = models.DateTimeField(default=timezone.now)
+    ativa = models.BooleanField(default=True)
+    total_linhas = models.PositiveIntegerField(default=0)
+    vinculados = models.PositiveIntegerField(default=0)
+    nao_vinculados = models.PositiveIntegerField(default=0)
+
+    class Meta:
+        ordering = ["-importada_em"]
+
+    def __str__(self):
+        return self.titulo
+
+
+class CodigoJornada(models.Model):
+    codigo = models.CharField(max_length=8, unique=True)
+    horario = models.CharField(max_length=160, blank=True)
+    horas_diurnas = models.DecimalField(max_digits=5, decimal_places=2, default=0)
+    horas_noturnas = models.DecimalField(max_digits=5, decimal_places=2, default=0)
+    descricao = models.CharField(max_length=100, blank=True)
+
+    def __str__(self):
+        return f"{self.codigo} - {self.horario or self.descricao}"
+
+
 class EscalaServico(models.Model):
     data = models.DateField(unique=True)
+    importacao = models.ForeignKey(ImportacaoEscala, null=True, blank=True, on_delete=models.PROTECT, related_name="dias")
     titulo = models.CharField(max_length=120, default="Escala de teste")
     ambiente_teste = models.BooleanField(default=True)
     criada_por = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)
@@ -207,14 +238,24 @@ class EscalaServico(models.Model):
 
 
 class EscalaPolicial(models.Model):
-    STATUS = [("escalado", "Escalado"), ("dispensado", "Dispensado")]
+    STATUS = [("escalado", "Escalado"), ("dispensado", "Dispensado"), ("situacao", "Outra situação"), ("sem_escala", "Sem escala publicada")]
     escala = models.ForeignKey(EscalaServico, on_delete=models.CASCADE, related_name="integrantes")
     policial = models.ForeignKey(Policial, on_delete=models.PROTECT, related_name="itens_escala")
     status = models.CharField(max_length=20, choices=STATUS, default="escalado")
     observacao = models.CharField(max_length=255, blank=True)
+    numero_ordem = models.CharField(max_length=12, blank=True)
+    secao = models.CharField(max_length=180, blank=True)
+    grupo = models.CharField(max_length=30, blank=True)
+    funcao = models.CharField(max_length=120, blank=True)
+    codigo_original = models.CharField(max_length=12, blank=True)
+    horario_original = models.CharField(max_length=160, blank=True)
+    horas_diurnas = models.DecimalField(max_digits=5, decimal_places=2, default=0)
+    horas_noturnas = models.DecimalField(max_digits=5, decimal_places=2, default=0)
+    horas_total = models.DecimalField(max_digits=5, decimal_places=2, default=0)
+    linha_origem = models.PositiveIntegerField(default=0)
 
     class Meta:
-        constraints = [models.UniqueConstraint(fields=["escala", "policial"], name="uniq_escala_policial")]
+        constraints = [models.UniqueConstraint(fields=["escala", "policial", "numero_ordem", "funcao", "grupo"], name="uniq_escala_policial_funcao")]
 
 
 class UtilizacaoDispensa(models.Model):
