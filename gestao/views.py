@@ -21,7 +21,7 @@ from django.urls import reverse
 from django.utils.http import url_has_allowed_host_and_scheme
 from django.utils import timezone
 from .forms import SolicitacaoForm, AbonoForm
-from .models import Solicitacao, Abono, Policial, PerfilUsuario, RegistroAuditoria, TipoSolicitacao, CodigoRecuperacaoSenha, AnexoSolicitacao, TramitacaoSolicitacao, CodigoAssinatura, AssinaturaEletronica, ConcessaoDispensa, CreditoDispensa, EscalaServico, EscalaPolicial, UtilizacaoDispensa
+from .models import Solicitacao, Abono, Policial, PerfilUsuario, RegistroAuditoria, TipoSolicitacao, CodigoRecuperacaoSenha, AnexoSolicitacao, TramitacaoSolicitacao, CodigoAssinatura, AssinaturaEletronica, ConcessaoDispensa, CreditoDispensa, EscalaServico, EscalaPolicial, UtilizacaoDispensa, ImportacaoEscala
 from .notifications import enviar_whatsapp_modelo
 
 def login_view(request):
@@ -1156,7 +1156,7 @@ def solicitar_dispensa_autorizada(request):
             return redirect("seus_creditos")
         integrantes = list(EscalaPolicial.objects.select_for_update().filter(escala=escala, policial=policial, status="escalado").exclude(codigo_original=""))
         if not integrantes:
-            messages.error(request, "Você não está escalado nesta data de teste. A dispensa não foi registrada.")
+            messages.error(request, "Você não possui jornada de serviço registrada nesta data na escala oficial. A dispensa não foi registrada.")
             return redirect("seus_creditos")
         if UtilizacaoDispensa.objects.filter(policial=policial, data_utilizacao=dia, status="autorizada").exists():
             messages.error(request, "Você já possui dispensa registrada nessa data.")
@@ -1172,8 +1172,8 @@ def solicitar_dispensa_autorizada(request):
             integrante.status = "dispensado"
             integrante.observacao = "Dispensa concedida pelo Comandante; utilização registrada automaticamente."
             integrante.save(update_fields=["status", "observacao"])
-        RegistroAuditoria.objects.create(usuario=request.user, acao="Utilização de dispensa autorizada", objeto=policial.matricula, detalhes=f"Data: {dia:%d/%m/%Y}; escala piloto; ciência registrada sem nova assinatura.")
-    messages.success(request, "Dispensa registrada. A escala de teste foi atualizada e a chefia receberá o registro de ciência no histórico.")
+        RegistroAuditoria.objects.create(usuario=request.user, acao="Utilização de dispensa autorizada", objeto=policial.matricula, detalhes=f"Data: {dia:%d/%m/%Y}; escala oficial importada; ciência registrada sem nova assinatura.")
+    messages.success(request, "Dispensa registrada. A escala oficial foi atualizada e a chefia possui o registro de ciência no histórico.")
     return redirect("seus_creditos")
 
 
