@@ -10,14 +10,23 @@
 <input type="hidden" name="solicitado_id" id="solicitado-id"><input type="hidden" name="solicitado_matricula" id="solicitado-matricula">
 <div class="form-grid"><label>Nome do policial<input class="field" id="nome-permuta" readonly></label><label>E-mail do policial<input class="field" id="email-permuta" readonly></label><label>Posto/graduação<input class="field" id="posto-permuta" readonly></label><label>Unidade / Pelotão<input class="field" id="unidade-permuta" readonly></label></div>
 <p class="muted" id="retorno-permuta">Digite a matrícula para carregar os dados do policial.</p>
+<div id="datas-permuta" class="panel" style="margin-top:16px;padding:16px;background:#f8f6f2" hidden>
+<h3 style="margin-top:0">Datas dos serviços que serão permutados</h3>
+<p class="muted">Informe as duas datas. Elas serão usadas para identificar os plantões que poderão ser alterados na escala após a autorização final do Comandante.</p>
+<div class="form-grid">
+<label>Data do seu serviço<input class="field" type="date" name="data_servico_solicitante" id="id_data_servico_solicitante" value="{{ form.data_servico_solicitante.value|default:'' }}"></label>
+<label>Data do serviço do policial indicado<input class="field" type="date" name="data_servico_solicitado" id="id_data_servico_solicitado" value="{{ form.data_servico_solicitado.value|default:'' }}"></label>
+</div>
+{% for field in form %}{% if field.name == "data_servico_solicitante" or field.name == "data_servico_solicitado" %}{% for error in field.errors %}<p class="error">{{ error }}</p>{% endfor %}{% endif %}{% endfor %}
+</div>
 </div>
 <script>
 document.addEventListener("DOMContentLoaded",function(){
- const tipo=document.getElementById("id_tipo"),campo=document.getElementById("campo-solicitado");
+ const tipo=document.getElementById("id_tipo"),campo=document.getElementById("campo-solicitado"),datas=document.getElementById("datas-permuta");
  const matricula=document.getElementById("matricula-permuta"),id=document.getElementById("solicitado-id"),matriculaHidden=document.getElementById("solicitado-matricula");
  const nome=document.getElementById("nome-permuta"),email=document.getElementById("email-permuta"),posto=document.getElementById("posto-permuta"),unidade=document.getElementById("unidade-permuta"),retorno=document.getElementById("retorno-permuta");
  let timer=null,ultima="";
- function atualizar(){const v=(tipo.value||"").toLowerCase();campo.hidden=!(v.includes("permuta"));matricula.required=!campo.hidden;}
+ function atualizar(){const v=(tipo.value||"").toLowerCase();const permuta=v.includes("permuta");campo.hidden=!permuta;datas.hidden=!permuta;matricula.required=permuta;document.getElementById("id_data_servico_solicitante").required=permuta;document.getElementById("id_data_servico_solicitado").required=permuta;}
  async function buscar(){
   const valor=matricula.value.trim();
   if(!valor){id.value="";matriculaHidden.value="";nome.value="";email.value="";posto.value="";unidade.value="";retorno.textContent="Digite a matrícula para carregar os dados do policial.";return;}
