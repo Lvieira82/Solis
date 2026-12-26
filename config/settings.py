@@ -49,6 +49,7 @@ TEMPLATES = [{
         "django.template.context_processors.request",
         "django.contrib.auth.context_processors.auth",
         "django.contrib.messages.context_processors.messages",
+        "gestao.context_processors.solis_permissions",
     ]},
 }]
 WSGI_APPLICATION = "config.wsgi.application"
