@@ -1032,7 +1032,7 @@ def comandante_required(view):
     @wraps(view)
     @login_required
     def _wrapped(request, *args, **kwargs):
-        autorizado = request.user.is_superuser or request.user.is_staff or request.user.groups.filter(name__in=["Comandante", "Gestor Master"]).exists()
+        autorizado = request.user.is_superuser or request.user.groups.filter(name__in=["Comandante", "Gestor Master"]).exists()
         if not autorizado:
             return HttpResponseForbidden("Acesso exclusivo ao Comandante.")
         return view(request, *args, **kwargs)
@@ -1091,10 +1091,11 @@ def conceder_dispensas(request):
 
 @login_required
 def seus_creditos(request):
-    policial = get_object_or_404(Policial, user=request.user)
-    creditos = CreditoDispensa.objects.select_related("concessao").filter(policial=policial).order_by("-criado_em")
+    policial = Policial.objects.filter(user=request.user).first()
+    creditos = CreditoDispensa.objects.select_related("concessao").filter(policial=policial) if policial else CreditoDispensa.objects.none()
+    creditos = creditos.order_by("-criado_em")
     saldo = sum(c.saldo for c in creditos)
-    return render(request, "gestao/seus_creditos.html", {"creditos": creditos, "saldo": saldo})
+    return render(request, "gestao/seus_creditos.html", {"creditos": creditos, "saldo": saldo, "policial_vinculado": bool(policial)})
 
 
 @comandante_required
