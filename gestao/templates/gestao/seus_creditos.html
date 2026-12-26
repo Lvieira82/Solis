@@ -1,0 +1,11 @@
+{% extends 'gestao/base.html' %}{% block content %}
+<a class="back" href="{% url 'dashboard' %}">← Voltar ao painel</a>
+<div class="page-heading"><div class="eyebrow">MÓDULO DE DISPENSAS</div><h1>Seus créditos</h1><p class="muted">Consulte as dispensas concedidas pelo Comandante e solicite a utilização de uma data.</p></div>
+{% if not policial_vinculado %}<section class="panel"><h2>Cadastro funcional não vinculado</h2><p>Seu usuário ainda não está associado a uma matrícula de policial no SOLIS. Procure a Administração para regularizar o cadastro.</p></section>
+{% else %}
+<section class="panel"><h2>Saldo disponível</h2>{% if saldo %}<p style="color:#237a45;font-weight:700">Você possui {{ saldo }} dispensas liberadas.</p>{% else %}<p style="color:#b42318;font-weight:700">Você não possui dispensas liberadas.</p>{% endif %}</section>
+{% for c in creditos %}<section class="panel"><h2>{{ c.concessao.motivo }}</h2><p><b>Créditos:</b> {{ c.saldo }} disponível(is) de {{ c.quantidade_concedida }}</p>
+{% if c.concessao.prazo_inicio or c.concessao.prazo_fim %}<p><b>Período permitido:</b> {{ c.concessao.prazo_inicio|date:"d/m/Y" }} a {{ c.concessao.prazo_fim|date:"d/m/Y" }}</p>{% else %}<p><b>Prazo:</b> Indeterminado</p>{% endif %}
+{% if c.concessao.bloqueio_inicio %}<p><b>Período não permitido:</b> {{ c.concessao.bloqueio_inicio|date:"d/m/Y" }} a {{ c.concessao.bloqueio_fim|date:"d/m/Y" }}</p>{% endif %}
+{% if c.saldo %}<form method="post" action="{% url 'solicitar_dispensa_autorizada' %}">{% csrf_token %}<input type="hidden" name="credito_id" value="{{ c.pk }}"><label>Data pretendida<input class="field" type="date" name="data_utilizacao" required></label><button class="btn primary" type="submit">Solicite agora</button></form>{% endif %}</section>{% empty %}<section class="panel">Nenhuma concessão de dispensa foi registrada para sua matrícula.</section>{% endfor %}
+{% endif %}{% endblock %}
