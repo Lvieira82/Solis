@@ -1046,7 +1046,7 @@ def comandante_required(view):
     @wraps(view)
     @login_required
     def _wrapped(request, *args, **kwargs):
-        autorizado = request.user.is_superuser or request.user.groups.filter(name__in=["Comandante", "Gestor Master"]).exists()
+        autorizado = request.user.is_superuser or request.user.groups.filter(name__in=["Comandante", "Subcomandante"]).exists()
         if not autorizado:
             return HttpResponseForbidden("Acesso exclusivo ao Comandante.")
         return view(request, *args, **kwargs)
