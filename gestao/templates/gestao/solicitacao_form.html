@@ -5,9 +5,37 @@
 <section class="panel">
 <form method="post" enctype="multipart/form-data">{% csrf_token %}
 <label>Tipo de solicitação{{ form.tipo }}</label>
-<div id="campo-solicitado" hidden><label>Policial solicitado para permuta<select class="field" name="solicitado_id"><option value="">Selecione o policial</option>{% for p in policiais_disponiveis %}<option value="{{ p.user_id }}">{{ p.user.get_full_name|default:p.user.username }} — {{ p.matricula }}</option>{% endfor %}</select></label><p class="muted">O SOLIS enviará o pedido de aceite ao policial indicado. Ele não será solicitado nas demais modalidades.</p></div>
-<script>document.addEventListener("DOMContentLoaded",function(){const tipo=document.getElementById("id_tipo"),campo=document.getElementById("campo-solicitado");function atualizar(){const v=(tipo.value||"").toLowerCase();campo.hidden=!(v.includes("permuta"));}tipo.addEventListener("change",atualizar);atualizar();});</script>
-<div class="callout">Ao selecionar <b>Outras</b>, utilize o campo abaixo para descrever livremente o pedido.</div>
+<div id="campo-solicitado" hidden>
+<label>Matrícula do policial solicitado para permuta<input class="field" type="text" id="matricula-permuta" inputmode="numeric" autocomplete="off" placeholder="Digite a matrícula"></label>
+<input type="hidden" name="solicitado_id" id="solicitado-id">
+<div class="form-grid"><label>Nome do policial<input class="field" id="nome-permuta" readonly></label><label>E-mail do policial<input class="field" id="email-permuta" readonly></label><label>Posto/graduação<input class="field" id="posto-permuta" readonly></label><label>Unidade / Pelotão<input class="field" id="unidade-permuta" readonly></label></div>
+<p class="muted" id="retorno-permuta">Digite a matrícula para carregar os dados do policial.</p>
+</div>
+<script>
+document.addEventListener("DOMContentLoaded",function(){
+ const tipo=document.getElementById("id_tipo"),campo=document.getElementById("campo-solicitado");
+ const matricula=document.getElementById("matricula-permuta"),id=document.getElementById("solicitado-id");
+ const nome=document.getElementById("nome-permuta"),email=document.getElementById("email-permuta"),posto=document.getElementById("posto-permuta"),unidade=document.getElementById("unidade-permuta"),retorno=document.getElementById("retorno-permuta");
+ let timer=null,ultima="";
+ function atualizar(){const v=(tipo.value||"").toLowerCase();campo.hidden=!(v.includes("permuta"));matricula.required=!campo.hidden;}
+ async function buscar(){
+  const valor=matricula.value.trim();
+  if(!valor){id.value="";nome.value="";email.value="";posto.value="";unidade.value="";retorno.textContent="Digite a matrícula para carregar os dados do policial.";return;}
+  if(valor===ultima)return;ultima=valor;retorno.textContent="Consultando cadastro...";
+  try{
+   const resp=await fetch("{% url 'consultar_policial_matricula' %}?matricula="+encodeURIComponent(valor));
+   const d=await resp.json();
+   if(!resp.ok||!d.encontrado){id.value="";nome.value="";email.value="";posto.value="";unidade.value="";retorno.textContent=d.mensagem||"Policial não encontrado.";ultima="";return;}
+   if(d.id==="{{ request.user.id }}"){id.value="";retorno.textContent="A permuta deve ser feita com outro policial.";ultima="";return;}
+   matricula.value=d.matricula;id.value=d.id;nome.value=d.nome;email.value=d.email;posto.value=d.posto_graduacao;unidade.value=d.unidade+" · Pelotão "+d.pelotao;
+   retorno.textContent="Policial localizado. Os dados foram preenchidos automaticamente.";
+  }catch(e){retorno.textContent="Falha na consulta. Tente novamente.";ultima="";}
+ }
+ tipo.addEventListener("change",atualizar);atualizar();
+ matricula.addEventListener("input",()=>{clearTimeout(timer);ultima="";id.value="";timer=setTimeout(buscar,350);});
+ matricula.addEventListener("change",buscar);matricula.addEventListener("blur",buscar);
+});
+</script>
 <label>Descrição / justificativa{{ form.descricao }}</label>
 <div class="panel" style="margin-top:18px;padding:18px;background:#f8f6f2">
 <h3 style="margin-top:0">Comprovantes (opcional, mas recomendado)</h3>
