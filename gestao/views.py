@@ -803,3 +803,99 @@ def excluir_solicitacao(request, pk):
     RegistroAuditoria.objects.create(usuario=request.user, acao="Exclusão de solicitação", objeto=protocolo)
     messages.success(request, "Solicitação excluída.")
     return redirect("admin_cadastros")
+
+
+@gestao_admin_required
+def importar_policiais_csv(request):
+    """Importação inicial de policiais sem envio de convites ou mensagens."""
+    import csv
+    import io
+    from django.contrib.auth import get_user_model
+    from django.contrib.auth.models import Group
+
+    resultado = None
+    if request.method == "POST":
+        arquivo = request.FILES.get("arquivo")
+        confirmar = request.POST.get("confirmar") == "sim"
+        if not arquivo:
+            messages.error(request, "Selecione o arquivo CSV.")
+        elif arquivo.size > 2 * 1024 * 1024:
+            messages.error(request, "O arquivo deve ter no máximo 2 MB.")
+        elif not confirmar:
+            messages.error(request, "Marque a confirmação para executar a importação.")
+        else:
+            try:
+                conteudo = arquivo.read().decode("utf-8-sig")
+                amostra = conteudo[:4096]
+                try:
+                    dialect = csv.Sniffer().sniff(amostra, delimiters=",;")
+                except csv.Error:
+                    dialect = csv.excel
+                leitor = csv.DictReader(io.StringIO(conteudo), dialect=dialect)
+                if not leitor.fieldnames or not {"Nome", "matricula", "email"}.issubset(set(leitor.fieldnames)):
+                    raise ValueError("O CSV precisa conter as colunas Nome, matricula e email.")
+                linhas = []
+                for numero, linha in enumerate(leitor, start=2):
+                    nome = (linha.get("Nome") or "").strip()
+                    matricula = (linha.get("matricula") or "").strip()
+                    email = (linha.get("email") or "").strip().lower()
+                    if not nome or not matricula.isdigit() or len(matricula) != 8:
+                        raise ValueError(f"Linha {numero}: nome ou matrícula inválida.")
+                    if not email:
+                        email = "lvieiraoficial@gmail.com"
+                    from django.core.validators import validate_email
+                    try:
+                        validate_email(email)
+                    except ValidationError:
+                        raise ValueError(f"Linha {numero}: e-mail inválido.")
+                    linhas.append({"nome": nome, "matricula": matricula, "email": email})
+                if len(linhas) != 85:
+                    raise ValueError(f"Esperados 85 registros; o arquivo contém {len(linhas)}.")
+                matriculas = [item["matricula"] for item in linhas]
+                if len(set(matriculas)) != len(matriculas):
+                    raise ValueError("O arquivo contém matrículas duplicadas.")
+                User = get_user_model()
+                grupo, _ = Group.objects.get_or_create(name="Policial")
+                criados = 0
+                ignorados = []
+                with transaction.atomic():
+                    for item in linhas:
+                        matricula = item["matricula"]
+                        if User.objects.filter(username__iexact=matricula).exists() or Policial.objects.filter(matricula__iexact=matricula).exists():
+                            ignorados.append(matricula)
+                            continue
+                        partes = item["nome"].split()
+                        usuario = User(
+                            username=matricula,
+                            email=item["email"],
+                            first_name=partes[0][:150],
+                            last_name=" ".join(partes[1:])[:150],
+                            is_active=True,
+                            is_staff=False,
+                        )
+                        usuario.set_unusable_password()
+                        usuario.save()
+                        usuario.groups.add(grupo)
+                        Policial.objects.create(
+                            user=usuario,
+                            matricula=matricula,
+                            pelotao="00",
+                            posto_graduacao="",
+                            unidade="95ª CIPM",
+                            telefone="",
+                        )
+                        criados += 1
+                    RegistroAuditoria.objects.create(
+                        usuario=request.user,
+                        acao="Importação inicial de policiais",
+                        objeto="CSV - 95ª CIPM",
+                        detalhes=f"Novos cadastros: {criados}; matrículas já existentes ignoradas: {len(ignorados)}. Nenhum convite ou e-mail enviado.",
+                    )
+                resultado = {"criados": criados, "ignorados": ignorados, "total": len(linhas)}
+                messages.success(request, f"Importação concluída: {criados} novos policiais. {len(ignorados)} matrículas já existentes foram preservadas.")
+            except (UnicodeDecodeError, ValueError) as exc:
+                messages.error(request, str(exc))
+            except Exception:
+                logger.exception("Falha na importação CSV de policiais.")
+                messages.error(request, "Não foi possível concluir a importação. Nenhum convite foi enviado; consulte os logs.")
+    return render(request, "gestao/importar_policiais.html", {"resultado": resultado})
