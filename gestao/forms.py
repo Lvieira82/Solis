@@ -42,7 +42,7 @@ class SolicitacaoForm(forms.ModelForm):
 
     def clean(self):
         data = super().clean()
-        if not (data.get("descricao") or "").strip():
+        if data.get("tipo") != "Abono de serviço" and not (data.get("descricao") or "").strip():
             self.add_error("descricao", "Informe os detalhes da solicitação.")
         if data.get("tipo") and not TipoSolicitacao.objects.filter(nome=data["tipo"], ativo=True).exists():
             self.add_error("tipo", "Este tipo de solicitação não está disponível.")
