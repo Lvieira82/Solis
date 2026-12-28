@@ -273,7 +273,16 @@ def dashboard(request):
         "solicitacoes": minhas[:8], "abonos": abonos[:8],
         "historico": sorted(
             [
-                {"tipo": s.tipo, "data": s.data_criacao, "status": s.get_etapa_display(), "url_name": "detalhe_solicitacao", "pk": s.pk}
+                {"tipo": s.tipo, "data": s.data_criacao, "status": (
+                    "Indeferida" if s.etapa == "indeferida" or (getattr(s, "tramitacao", None) and s.tramitacao.status_aceite == "recusada")
+                    else "Finalizada" if s.etapa == "concluida" and not (s.decisao_comandante or "").strip()
+                    else "Deferida" if s.etapa == "concluida" and any(p in (s.decisao_comandante or "").lower() for p in ["defer", "autoriz", "aprov"])
+                    else "Finalizada" if s.etapa == "concluida"
+                    else "Aguardando aceite" if getattr(s, "tramitacao", None) and s.tramitacao.exige_aceite and s.tramitacao.status_aceite == "aguardando"
+                    else "Aguardando assinatura do chefe imediato" if s.etapa == "spo"
+                    else "Aguardando assinatura do comandante" if s.etapa in ("subcomandante", "comandante")
+                    else s.get_etapa_display()
+                ), "url_name": "detalhe_solicitacao", "pk": s.pk}
                 for s in minhas
             ] + [
                 {"tipo": a.get_tipo_display(), "data": a.data_criacao, "status": a.get_status_display() if hasattr(a, "get_status_display") else a.status, "url_name": "aceite_abono", "pk": a.pk}
