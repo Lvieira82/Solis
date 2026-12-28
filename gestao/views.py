@@ -323,6 +323,61 @@ def nova_solicitacao(request):
             for erro in erros_arquivo:
                 messages.error(request, erro)
         elif form.is_valid():
+            if form.cleaned_data.get("tipo") == "Abono de serviço":
+                matricula_abono = (request.POST.get("matricula_abono") or "").strip()
+                modalidade_abono = request.POST.get("modalidade_abono", "").strip()
+                dados_abono = (request.POST.get("dados_servico_abono") or "").strip()
+                policial_abono = Policial.objects.select_related("user").filter(
+                    matricula__iexact=matricula_abono, user__is_active=True
+                ).first()
+                erro_abono = None
+                if modalidade_abono not in ("ordinario", "extraordinario"):
+                    erro_abono = "Selecione a modalidade do abono."
+                elif not policial_abono or policial_abono.user_id == request.user.pk:
+                    erro_abono = "Informe a matrícula de outro policial ativo e cadastrado."
+                elif not policial_abono.user.email:
+                    erro_abono = "O policial indicado não possui e-mail cadastrado."
+                elif not dados_abono:
+                    erro_abono = "Informe os dados do serviço para o qual solicita o abono."
+                if erro_abono:
+                    messages.error(request, erro_abono)
+                    return render(request, "gestao/solicitacao_form.html", {"form": form})
+                abono = Abono.objects.create(
+                    tipo=modalidade_abono, solicitante=request.user,
+                    nome_solicitado=policial_abono.user.get_full_name() or policial_abono.user.get_username(),
+                    email_solicitado=policial_abono.user.email,
+                    matricula_solicitado=policial_abono.matricula,
+                    dados_servico=dados_abono,
+                )
+                link_abono = request.build_absolute_uri(reverse("aceitar_abono", args=[abono.token_aceite]))
+                corpo_abono = (
+                    f"Prezado(a) {abono.nome_solicitado},\\n\\n"
+                    "Você foi indicado(a) em uma solicitação de abono de serviço. "
+                    "Consulte os dados e registre seu aceite pelo link individual abaixo:\\n\\n"
+                    f"{link_abono}\\n\\n"
+                    "O abono não é permuta de plantão: você não precisa estar escalado na data "
+                    "e não existe serviço de reposição ou data para pagar de volta.\\n\\n"
+                    "SOLIS – 95ª CIPM"
+                )
+                try:
+                    enviado_abono = send_mail(
+                        "Confirmação de participação em solicitação de abono – 95ª CIPM",
+                        corpo_abono, None, [abono.email_solicitado], fail_silently=False
+                    )
+                except Exception:
+                    logger.exception("Falha ao enviar convite de abono %s", abono.protocolo)
+                    enviado_abono = 0
+                if enviado_abono != 1:
+                    abono.delete()
+                    messages.error(request, "Não foi possível enviar o convite por e-mail. O abono não foi registrado.")
+                    return render(request, "gestao/solicitacao_form.html", {"form": form})
+                RegistroAuditoria.objects.create(
+                    usuario=request.user, acao="Criação de abono e envio de convite",
+                    objeto=f"Abono {abono.protocolo}",
+                    detalhes=f"Policial indicado: {abono.matricula_solicitado}; sem exigência de escala ou reposição."
+                )
+                messages.success(request, "Abono registrado e convite enviado ao policial indicado.")
+                return redirect("dashboard")
             policial = Policial.objects.filter(user=request.user).first()
             if not policial:
                 messages.error(request, "Seu usuário ainda não possui cadastro funcional vinculado. Procure a Administração.")
