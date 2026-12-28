@@ -271,6 +271,16 @@ def dashboard(request):
     permutas_responder = Solicitacao.objects.filter(tramitacao__solicitado=request.user, tramitacao__status_aceite="aguardando").select_related("solicitante").order_by("-data_criacao")
     return render(request, "gestao/dashboard.html", {
         "solicitacoes": minhas[:8], "abonos": abonos[:8],
+        "historico": sorted(
+            [
+                {"tipo": s.tipo, "data": s.data_criacao, "status": s.get_etapa_display(), "url_name": "detalhe_solicitacao", "pk": s.pk}
+                for s in minhas
+            ] + [
+                {"tipo": a.get_tipo_display(), "data": a.data_criacao, "status": a.get_status_display() if hasattr(a, "get_status_display") else a.status, "url_name": "aceite_abono", "pk": a.pk}
+                for a in abonos
+            ],
+            key=lambda item: item["data"], reverse=True
+        )[:12],
         "total_solicitacoes": minhas.count(),
         "pendentes": minhas.exclude(etapa__in=["concluida", "indeferida"]).count(),
         "abonos_pendentes": abonos.filter(status="aguardando_aceite").count(),
