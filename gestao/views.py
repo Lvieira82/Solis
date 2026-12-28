@@ -348,7 +348,16 @@ def nova_solicitacao(request):
                     erro_abono = "Informe os dados do serviço para o qual solicita o abono."
                 if erro_abono:
                     messages.error(request, erro_abono)
-                    return render(request, "gestao/solicitacao_form.html", {"form": form})
+                    if request.method == "POST" and not form.is_valid():
+        logger.warning(
+            "Falha de validação ao protocolar solicitação. Usuário=%s; erros=%s; POST=%s",
+            request.user.pk, form.errors.as_json(),
+            {key: value for key, value in request.POST.items() if key not in ("csrfmiddlewaretoken",)}
+        )
+        for campo, erros in form.errors.items():
+            for erro in erros:
+                messages.error(request, f"{campo}: {erro}")
+    return render(request, "gestao/solicitacao_form.html", {"form": form, "policiais_disponiveis": Policial.objects.select_related("user").exclude(user=request.user).order_by("user__first_name")})
                 abono = Abono.objects.create(
                     tipo=modalidade_abono, solicitante=request.user,
                     nome_solicitado=policial_abono.user.get_full_name() or policial_abono.user.get_username(),
