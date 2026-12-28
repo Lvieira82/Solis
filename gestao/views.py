@@ -150,7 +150,7 @@ def recuperar_senha(request):
                     request.session["solis_reset_canal"] = canal
         messages.info(request, "Se os dados corresponderem a uma conta ativa, enviaremos um código de recuperação para o contato cadastrado.")
         return redirect("password_reset_code")
-    return render(request, "registration/password_reset_form.html")
+    return render(request, "gestao/registration/password_reset_form.html")
 
 
 def verificar_codigo_recuperacao(request):
