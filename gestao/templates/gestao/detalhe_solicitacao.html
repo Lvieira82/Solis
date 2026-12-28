@@ -6,6 +6,20 @@
 <p class="muted">Protocolo {{ obj.protocolo }}</p>
 <div class="detail"><b>Solicitante</b><span>{{ obj.solicitante.get_full_name|default:obj.solicitante.username }}</span><b>Data</b><span>{{ obj.data_criacao|date:"d/m/Y H:i" }}</span><b>Situação</b><span>{{ obj.get_etapa_display }}</span><b>Descrição</b><span>{{ obj.descricao|linebreaksbr }}</span>
 {% if "permuta" in obj.tipo|lower %}<b>Data do serviço do solicitante</b><span>{{ obj.data_servico_solicitante|date:"d/m/Y"|default:"Não informada" }}</span><b>Data do serviço do policial indicado</b><span>{{ obj.data_servico_solicitado|date:"d/m/Y"|default:"Não informada" }}</span>{% endif %}</div>
+{% if pode_analisar %}
+<section class="panel" style="margin:20px 0;border-left:5px solid #8f7c6e">
+<h2>Análise da solicitação</h2>
+{% if obj.parecer_spo %}<p><b>Parecer do chefe imediato:</b> {{ obj.parecer_spo }}</p>{% endif %}
+{% if obj.parecer_subcomandante %}<p><b>Parecer do Subcomandante:</b> {{ obj.parecer_subcomandante }}</p>{% endif %}
+<form method="post" action="{% url 'decidir_solicitacao' obj.pk %}">{% csrf_token %}
+<label>Parecer / justificativa<textarea class="field" name="parecer" rows="4" required placeholder="Registre a análise e a fundamentação da decisão."></textarea></label>
+<div class="form-actions"><button class="btn primary" name="decisao" value="autorizar">Autorizar e encaminhar</button><button class="btn danger" name="decisao" value="negar" onclick="return confirm('Confirma o indeferimento desta solicitação?')">Negar solicitação</button></div>
+</form></section>
+{% else %}
+{% if obj.parecer_spo %}<section class="panel"><b>Parecer do chefe imediato:</b><p>{{ obj.parecer_spo }}</p></section>{% endif %}
+{% if obj.parecer_subcomandante %}<section class="panel"><b>Parecer do Subcomandante:</b><p>{{ obj.parecer_subcomandante }}</p></section>{% endif %}
+{% if obj.decisao_comandante %}<section class="panel"><b>Decisão do Comandante:</b><p>{{ obj.decisao_comandante }}</p></section>{% endif %}
+{% endif %}
 {% if obj.tramitacao and obj.tramitacao.solicitado %}
 <section class="panel" style="margin:20px 0;border-left:5px solid #8f7c6e">
 <h2>Resposta à permuta</h2>
