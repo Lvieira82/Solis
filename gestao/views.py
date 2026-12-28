@@ -88,75 +88,59 @@ def login_view(request):
     return render(request, "gestao/login.html")
 
 def recuperar_senha(request):
-    """Solicita código temporário de recuperação por e-mail ou WhatsApp."""
+    """Solicita código temporário de recuperação exclusivamente por e-mail."""
     if request.method == "POST":
         request.session.pop("solis_reset_user_id", None)
         request.session.pop("solis_reset_canal", None)
-        identificador = request.POST.get("identificador", "").strip()
-        canal = request.POST.get("canal", "email")
+        email = request.POST.get("email", "").strip()
         User = get_user_model()
-        usuario = None
-        if canal == "email" and "@" in identificador:
-            usuario = User.objects.filter(email__iexact=identificador, is_active=True).first()
-        elif canal == "whatsapp":
-            numero = re.sub(r"\D", "", identificador)
-            if len(numero) in (10, 11):
-                numero = "55" + numero
-            for policial in Policial.objects.select_related("user").filter(user__is_active=True):
-                telefone = re.sub(r"\D", "", policial.telefone or "")
-                if len(telefone) in (10, 11):
-                    telefone = "55" + telefone
-                if numero and telefone == numero:
-                    usuario = policial.user
-                    break
+        usuario = User.objects.filter(email__iexact=email, is_active=True).first() if "@" in email else None
 
-        # Não revela se o contato existe no cadastro.
-        if usuario:
-            contato_valido = bool(usuario.email) if canal == "email" else bool(getattr(getattr(usuario, "policial", None), "telefone", ""))
+        # Não revela se o endereço existe no cadastro.
+        if usuario and usuario.email:
             limite = timezone.now() - timedelta(minutes=15)
-            envios_recent = CodigoRecuperacaoSenha.objects.filter(usuario=usuario, criado_em__gte=limite).count()
-            if contato_valido and envios_recent < 3:
-                CodigoRecuperacaoSenha.objects.filter(usuario=usuario, utilizado=False).update(utilizado=True)
+            envios_recent = CodigoRecuperacaoSenha.objects.filter(
+                usuario=usuario, criado_em__gte=limite
+            ).count()
+            if envios_recent < 3:
+                CodigoRecuperacaoSenha.objects.filter(
+                    usuario=usuario, utilizado=False
+                ).update(utilizado=True)
                 codigo = f"{secrets.randbelow(1000000):06d}"
                 registro = CodigoRecuperacaoSenha.objects.create(
-                    usuario=usuario, codigo_hash=make_password(codigo), canal=canal,
+                    usuario=usuario,
+                    codigo_hash=make_password(codigo),
+                    canal="email",
                     expira_em=timezone.now() + timedelta(minutes=10),
                 )
-                enviado = False
-                if canal == "whatsapp":
-                    resultado = enviar_whatsapp_modelo(
-                        usuario.policial.telefone,
-                        os.getenv("BREVO_TEMPLATE_PASSWORD_RESET_ID", ""),
-                        {"code": codigo},
-                    )
-                    enviado = resultado.get("ok", False)
-                else:
-                    try:
-                        enviado = send_mail(
-                            "Código de recuperação de senha – SOLIS",
-                            f"Seu código de recuperação é {codigo}. Ele expira em 10 minutos. Não compartilhe este código.",
-                            None,
-                            [usuario.email],
-                            fail_silently=False,
-                        ) == 1
-                    except Exception:
-                        logger.exception("Falha no envio Django do código de recuperação por e-mail.")
-                        enviado = False
+                try:
+                    enviado = send_mail(
+                        "Código de recuperação de senha – SOLIS",
+                        f"Seu código de recuperação é {codigo}. Ele expira em 10 minutos. Não compartilhe este código.",
+                        None,
+                        [usuario.email],
+                        fail_silently=False,
+                    ) == 1
+                except Exception:
+                    logger.exception("Falha no envio Django do código de recuperação por e-mail.")
+                    enviado = False
                 if not enviado:
                     registro.utilizado = True
                     registro.save(update_fields=["utilizado"])
                 else:
                     request.session["solis_reset_user_id"] = usuario.pk
-                    request.session["solis_reset_canal"] = canal
-        messages.info(request, "Se os dados corresponderem a uma conta ativa, enviaremos um código de recuperação para o contato cadastrado.")
+                    request.session["solis_reset_canal"] = "email"
+        messages.info(
+            request,
+            "Se o e-mail corresponder a uma conta ativa, enviaremos as instruções de recuperação para o endereço cadastrado."
+        )
         return redirect("password_reset_code")
     return render(request, "gestao/registration/password_reset_form.html")
-
 
 def verificar_codigo_recuperacao(request):
     user_id = request.session.get("solis_reset_user_id")
     canal = request.session.get("solis_reset_canal")
-    if not user_id or canal not in ("email", "whatsapp"):
+    if not user_id or canal != "email":
         return redirect("password_reset")
     User = get_user_model()
     usuario = User.objects.filter(pk=user_id, is_active=True).first()
@@ -188,7 +172,7 @@ def verificar_codigo_recuperacao(request):
                         CodigoRecuperacaoSenha.objects.filter(usuario=usuario, utilizado=False).update(utilizado=True)
                         RegistroAuditoria.objects.create(
                             usuario=usuario, acao="Recuperação de senha",
-                            objeto=usuario.username, detalhes=f"Código validado via {canal}",
+                            objeto=usuario.username, detalhes="Código validado via e-mail",
                         )
                     request.session.pop("solis_reset_user_id", None)
                     request.session.pop("solis_reset_canal", None)
