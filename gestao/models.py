@@ -57,6 +57,7 @@ class Abono(models.Model):
     nome_solicitado = models.CharField(max_length=160)
     matricula_solicitado = models.CharField(max_length=30)
     dados_servico = models.TextField()
+    data_servico = models.DateField(null=True, blank=True)
     token_aceite = models.UUIDField(default=uuid.uuid4, editable=False, unique=True)
     aceito_em = models.DateTimeField(null=True, blank=True)
     aceito_por = models.EmailField(blank=True)
