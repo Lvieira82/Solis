@@ -16,7 +16,7 @@
 <label>E-mail do policial<input class="field" id="email-abono" readonly></label>
 </div>
 <p class="muted" id="retorno-abono">Digite a matrícula para localizar o policial.</p>
-<label>Data do serviço do abono<input class="field" type="date" name="data_servico_abono" id="data-servico-abono" required></label>
+<label>Data do serviço do abono<input class="field" type="date" name="data_servico_abono" id="data-servico-abono"></label>
 <label>Dados do serviço<textarea class="field" name="dados_servico_abono" id="dados-servico-abono" rows="6" placeholder="Informe os dados do serviço e a justificativa do abono."></textarea></label>
 </div>
 <div id="campo-solicitado" hidden>
@@ -40,9 +40,9 @@ document.addEventListener("DOMContentLoaded",function(){
  const matricula=document.getElementById("matricula-permuta"),id=document.getElementById("solicitado-id"),matriculaHidden=document.getElementById("solicitado-matricula");
  const nome=document.getElementById("nome-permuta"),email=document.getElementById("email-permuta"),posto=document.getElementById("posto-permuta"),unidade=document.getElementById("unidade-permuta"),retorno=document.getElementById("retorno-permuta");
  let timer=null,ultima="";
- const camposAbono=document.getElementById("campos-abono"),matAbono=document.getElementById("matricula-abono"),modalAbono=document.getElementById("modalidade-abono"),dadosAbono=document.getElementById("dados-servico-abono"),nomeAbono=document.getElementById("nome-abono"),emailAbono=document.getElementById("email-abono"),retornoAbono=document.getElementById("retorno-abono");
+ const camposAbono=document.getElementById("campos-abono"),matAbono=document.getElementById("matricula-abono"),modalAbono=document.getElementById("modalidade-abono"),dadosAbono=document.getElementById("dados-servico-abono"),dataAbono=document.getElementById("data-servico-abono"),nomeAbono=document.getElementById("nome-abono"),emailAbono=document.getElementById("email-abono"),retornoAbono=document.getElementById("retorno-abono");
  async function buscarAbono(){const valor=matAbono.value.trim();if(!valor){nomeAbono.value="";emailAbono.value="";return;}retornoAbono.textContent="Consultando cadastro...";try{const resp=await fetch("{% url 'consultar_policial_matricula' %}?matricula="+encodeURIComponent(valor));const d=await resp.json();if(!resp.ok||!d.encontrado||d.id==="{{ request.user.id }}"){nomeAbono.value="";emailAbono.value="";retornoAbono.textContent=d.mensagem||"Informe outro policial ativo.";return;}matAbono.value=d.matricula;nomeAbono.value=d.nome;emailAbono.value=d.email;retornoAbono.textContent="Policial localizado. Não é necessário estar na escala.";}catch(e){retornoAbono.textContent="Falha na consulta. Tente novamente.";}}
- function atualizar(){const v=(tipo.value||"").toLowerCase(),permuta=v.includes("permuta"),abono=v==="abono de serviço";campo.hidden=!permuta;datas.hidden=!permuta;camposAbono.hidden=!abono;document.getElementById("descricao-comum").hidden=abono;matricula.required=permuta;document.getElementById("id_data_servico_solicitante").required=permuta;document.getElementById("id_data_servico_solicitado").required=permuta;matAbono.required=abono;modalAbono.required=abono;dadosAbono.required=abono;}
+ function atualizar(){const v=(tipo.value||"").toLowerCase(),permuta=v.includes("permuta"),abono=v==="abono de serviço";campo.hidden=!permuta;datas.hidden=!permuta;camposAbono.hidden=!abono;document.getElementById("descricao-comum").hidden=abono;matricula.required=permuta;document.getElementById("id_data_servico_solicitante").required=permuta;document.getElementById("id_data_servico_solicitado").required=permuta;matAbono.required=abono;modalAbono.required=abono;dadosAbono.required=abono;dataAbono.required=abono;}
  async function buscar(){
   const valor=matricula.value.trim();
   if(!valor){id.value="";matriculaHidden.value="";nome.value="";email.value="";posto.value="";unidade.value="";retorno.textContent="Digite a matrícula para carregar os dados do policial.";return;}
