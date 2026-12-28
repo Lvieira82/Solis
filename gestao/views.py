@@ -263,6 +263,76 @@ def perfil(request):
             return redirect("perfil")
     return render(request, "gestao/perfil.html", {"policial": policial, "perfil_usuario": perfil_usuario})
 
+def _grupos_etapa(etapa):
+    return {
+        "spo": {"Chefe de seção", "Chefe de pelotão"},
+        "subcomandante": {"Subcomandante"},
+        "comandante": {"Comandante"},
+    }.get(etapa, set())
+
+
+@login_required
+def analisar_solicitacoes(request):
+    grupos = set(request.user.groups.values_list("name", flat=True))
+    etapas = [etapa for etapa, nomes in [
+        ("spo", {"Chefe de seção", "Chefe de pelotão"}),
+        ("subcomandante", {"Subcomandante"}),
+        ("comandante", {"Comandante"}),
+    ] if grupos.intersection(nomes)]
+    if request.user.is_superuser or request.user.groups.filter(name="Administrador").exists():
+        etapas = ["spo", "subcomandante", "comandante"]
+    if not etapas:
+        return HttpResponseForbidden("Seu perfil não possui atribuição para analisar solicitações.")
+    pendentes = Solicitacao.objects.filter(etapa__in=etapas).select_related("solicitante").order_by("data_criacao")
+    return render(request, "gestao/analisar_solicitacoes.html", {
+        "solicitacoes_pendentes": pendentes,
+        "total_pendentes": pendentes.count(),
+    })
+
+
+@login_required
+def decidir_solicitacao(request, pk):
+    if request.method != "POST":
+        return HttpResponseForbidden("Ação não permitida.")
+    obj = get_object_or_404(Solicitacao, pk=pk)
+    etapa = obj.etapa
+    grupos = set(request.user.groups.values_list("name", flat=True))
+    if etapa not in _grupos_etapa(etapa) or not grupos.intersection(_grupos_etapa(etapa)):
+        if not (request.user.is_superuser or request.user.groups.filter(name="Administrador").exists()):
+            return HttpResponseForbidden("Você não pode analisar esta etapa.")
+    decisao = request.POST.get("decisao", "").strip()
+    parecer = request.POST.get("parecer", "").strip()
+    if decisao not in ("autorizar", "negar") or not parecer:
+        messages.error(request, "Selecione autorizar ou negar e informe o parecer.")
+        return redirect("detalhe_solicitacao", pk=pk)
+    with transaction.atomic():
+        obj = Solicitacao.objects.select_for_update().get(pk=pk)
+        if obj.etapa != etapa:
+            messages.error(request, "Esta solicitação já foi movimentada por outra autoridade.")
+            return redirect("detalhe_solicitacao", pk=pk)
+        if etapa == "spo":
+            obj.parecer_spo = parecer
+            obj.etapa = "subcomandante" if decisao == "autorizar" else "indeferida"
+        elif etapa == "subcomandante":
+            obj.parecer_subcomandante = parecer
+            obj.etapa = "comandante" if decisao == "autorizar" else "indeferida"
+        elif etapa == "comandante":
+            obj.decisao_comandante = ("DEFERIDO: " if decisao == "autorizar" else "INDEFERIDO: ") + parecer
+            obj.etapa = "concluida" if decisao == "autorizar" else "indeferida"
+        else:
+            messages.error(request, "Etapa inválida ou já concluída.")
+            return redirect("detalhe_solicitacao", pk=pk)
+        obj.save(update_fields=["parecer_spo", "parecer_subcomandante", "decisao_comandante", "etapa"])
+        RegistroAuditoria.objects.create(
+            usuario=request.user,
+            acao="Análise de solicitação",
+            objeto=obj.protocolo,
+            detalhes=f"Etapa: {etapa}; decisão: {decisao}; parecer: {parecer}",
+        )
+    messages.success(request, "Parecer registrado. Solicitação encaminhada à próxima autoridade." if decisao == "autorizar" and etapa != "comandante" else ("Solicitação deferida pelo Comandante." if decisao == "autorizar" else "Solicitação indeferida."))
+    return redirect("analisar_solicitacoes")
+
+
 @login_required
 def dashboard(request):
     minhas = Solicitacao.objects.filter(solicitante=request.user).order_by("-data_criacao")
@@ -561,12 +631,21 @@ def aceitar_abono(request, token):
 def detalhe_solicitacao(request, pk):
     obj = get_object_or_404(Solicitacao.objects.select_related("solicitante"), pk=pk)
     tramitacao = TramitacaoSolicitacao.objects.filter(solicitacao=obj).first()
-    participa = obj.solicitante_id == request.user.pk or request.user.is_staff or (tramitacao and tramitacao.solicitado_id == request.user.pk)
+    grupos = set(request.user.groups.values_list("name", flat=True))
+    etapa_grupos = {
+        "spo": {"Chefe de seção", "Chefe de pelotão"},
+        "subcomandante": {"Subcomandante"},
+        "comandante": {"Comandante"},
+    }
+    pode_analisar = obj.etapa in etapa_grupos and bool(grupos.intersection(etapa_grupos[obj.etapa]))
+    participa = obj.solicitante_id == request.user.pk or request.user.is_staff or (tramitacao and tramitacao.solicitado_id == request.user.pk) or pode_analisar
     if not participa:
         return HttpResponseForbidden("Acesso não autorizado.")
     return render(request, "gestao/detalhe_solicitacao.html", {
         "obj": obj,
         "tramitacao": tramitacao,
+        "pode_analisar": pode_analisar,
+        "etapa_atual": obj.etapa,
         "codigo_pendente": request.session.get("solis_assinatura_pendente", {}).get("solicitacao_id") == obj.pk and request.session.get("solis_assinatura_pendente", {}).get("usuario_id") == request.user.pk,
         "codigo_aceite_pendente": request.session.get("solis_aceite_permuta_pendente", {}).get("solicitacao_id") == obj.pk and request.session.get("solis_aceite_permuta_pendente", {}).get("usuario_id") == request.user.pk,
     })
