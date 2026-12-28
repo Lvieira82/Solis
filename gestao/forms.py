@@ -35,6 +35,7 @@ class SolicitacaoForm(forms.ModelForm):
         for nome in iniciais:
             TipoSolicitacao.objects.get_or_create(nome=nome)
         tipos = TipoSolicitacao.objects.filter(ativo=True).order_by("nome")
+        self.fields["descricao"].required = False
         self.fields["tipo"].choices = [("", "Selecione o tipo")] + [
             (tipo.nome, tipo.nome) for tipo in tipos
         ]
