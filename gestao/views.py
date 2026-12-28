@@ -9,6 +9,7 @@ from django.contrib.auth.hashers import make_password, check_password
 from django.contrib.auth.password_validation import validate_password
 from django.core.exceptions import ValidationError
 from django.db import transaction
+from django.db.models.deletion import ProtectedError
 from django.contrib.auth import authenticate, login, logout, get_user_model
 from django.contrib.auth.tokens import default_token_generator
 from django.utils.encoding import force_bytes
@@ -978,14 +979,62 @@ def excluir_usuario(request, pk):
     return redirect("admin_cadastros")
 
 @gestao_admin_required
+def excluir_cadastro_policial(request, pk):
+    """Exclui o cadastro funcional apenas quando não há histórico protegido."""
+    if request.method != "POST":
+        return HttpResponseForbidden("Ação não permitida.")
+    User = get_user_model()
+    usuario = get_object_or_404(User, pk=pk)
+    if usuario.pk == request.user.pk or usuario.is_superuser:
+        messages.error(request, "Não é permitido excluir seu próprio cadastro ou uma conta de superusuário.")
+        return redirect("admin_cadastros")
+    policial = Policial.objects.filter(user=usuario).first()
+    if not policial:
+        messages.error(request, "Este usuário não possui cadastro policial vinculado.")
+        return redirect("admin_cadastros")
+    matricula = policial.matricula
+    nome = usuario.get_full_name() or usuario.get_username()
+    try:
+        usuario.delete()
+    except ProtectedError:
+        logger.exception("Exclusão do cadastro policial %s bloqueada por histórico protegido", matricula)
+        messages.error(
+            request,
+            f"O cadastro de {nome} (matrícula {matricula}) não pode ser excluído porque possui "
+            "solicitações, assinaturas, registros de escala ou créditos vinculados. "
+            "O histórico foi preservado; utilize Desativar para impedir o acesso."
+        )
+        return redirect("admin_cadastros")
+    RegistroAuditoria.objects.create(
+        usuario=request.user,
+        acao="Exclusão de cadastro policial",
+        objeto=f"{matricula} - {nome}",
+        detalhes="Cadastro excluído por administrador; não havia vínculos protegidos.",
+    )
+    messages.success(request, f"Cadastro policial {matricula} excluído.")
+    return redirect("admin_cadastros")
+
+
+@gestao_admin_required
 def excluir_solicitacao(request, pk):
     if request.method != "POST":
         return HttpResponseForbidden("Ação não permitida.")
     obj = get_object_or_404(Solicitacao, pk=pk)
     protocolo = str(obj.protocolo)
-    obj.delete()
-    RegistroAuditoria.objects.create(usuario=request.user, acao="Exclusão de solicitação", objeto=protocolo)
-    messages.success(request, "Solicitação excluída.")
+    try:
+        obj.delete()
+    except ProtectedError:
+        logger.exception("Exclusão bloqueada por registros protegidos da solicitação %s", protocolo)
+        messages.error(
+            request,
+            f"A solicitação {protocolo} não pode ser excluída porque possui registros vinculados "
+            "que precisam ser preservados, como assinaturas eletrônicas."
+        )
+        return redirect("admin_cadastros")
+    RegistroAuditoria.objects.create(
+        usuario=request.user, acao="Exclusão de solicitação", objeto=protocolo
+    )
+    messages.success(request, f"Solicitação {protocolo} excluída.")
     return redirect("admin_cadastros")
 
 
