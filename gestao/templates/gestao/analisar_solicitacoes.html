@@ -1,0 +1,9 @@
+{% extends 'gestao/base.html' %}
+{% block content %}
+<a class="back" href="{% url 'dashboard' %}">← Voltar ao painel</a>
+<div class="page-heading"><h1>Analisar solicitações</h1><p class="muted">{{ total_pendentes }} pedido(s) aguardando sua análise.</p></div>
+<section class="panel"><div class="table-wrap"><table><thead><tr><th>Protocolo</th><th>Solicitante</th><th>Tipo</th><th>Data</th><th>Etapa</th><th></th></tr></thead><tbody>
+{% for s in solicitacoes_pendentes %}<tr><td>{{ s.protocolo }}</td><td>{{ s.solicitante.get_full_name|default:s.solicitante.username }}</td><td>{{ s.tipo }}</td><td>{{ s.data_criacao|date:"d/m/Y H:i" }}</td><td>{{ s.get_etapa_display }}</td><td><a class="btn primary small" href="{% url 'detalhe_solicitacao' s.pk %}">Analisar</a></td></tr>
+{% empty %}<tr><td colspan="6" class="empty">Não há solicitações pendentes nesta etapa.</td></tr>{% endfor %}
+</tbody></table></div></section>
+{% endblock %}
