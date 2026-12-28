@@ -23,6 +23,7 @@ class SolicitacaoForm(forms.ModelForm):
         super().__init__(*args, **kwargs)
         # Garante que as modalidades iniciais apareçam mesmo em uma instalação nova.
         iniciais = [
+            "Abono de serviço",
             "Autorização para viajar",
             "Autorização para tirar serviço em outra unidade",
             "Dispensa por apreensão",
