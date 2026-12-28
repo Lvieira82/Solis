@@ -327,6 +327,11 @@ def nova_solicitacao(request):
                 matricula_abono = (request.POST.get("matricula_abono") or "").strip()
                 modalidade_abono = request.POST.get("modalidade_abono", "").strip()
                 dados_abono = (request.POST.get("dados_servico_abono") or "").strip()
+                data_servico_abono_raw = (request.POST.get("data_servico_abono") or "").strip()
+                try:
+                    data_servico_abono = date.fromisoformat(data_servico_abono_raw)
+                except (TypeError, ValueError):
+                    data_servico_abono = None
                 policial_abono = Policial.objects.select_related("user").filter(
                     matricula__iexact=matricula_abono, user__is_active=True
                 ).first()
@@ -337,6 +342,8 @@ def nova_solicitacao(request):
                     erro_abono = "Informe a matrícula de outro policial ativo e cadastrado."
                 elif not policial_abono.user.email:
                     erro_abono = "O policial indicado não possui e-mail cadastrado."
+                elif not data_servico_abono:
+                    erro_abono = "Informe a data do serviço do abono."
                 elif not dados_abono:
                     erro_abono = "Informe os dados do serviço para o qual solicita o abono."
                 if erro_abono:
@@ -348,6 +355,7 @@ def nova_solicitacao(request):
                     email_solicitado=policial_abono.user.email,
                     matricula_solicitado=policial_abono.matricula,
                     dados_servico=dados_abono,
+                    data_servico=data_servico_abono,
                 )
                 link_abono = request.build_absolute_uri(reverse("aceitar_abono", args=[abono.token_aceite]))
                 corpo_abono = (
@@ -355,7 +363,8 @@ def nova_solicitacao(request):
                     "Você foi indicado(a) em uma solicitação de abono de serviço. "
                     "Consulte os dados e registre seu aceite pelo link individual abaixo:\\n\\n"
                     f"{link_abono}\\n\\n"
-                    "O abono não é permuta de plantão: você não precisa estar escalado na data "
+                    f"Data do serviço relacionado ao abono: {abono.data_servico:%d/%m/%Y}.\\n\\n"
+                    "O abono não é permuta de plantão: você não precisa estar escalado nessa data "
                     "e não existe serviço de reposição ou data para pagar de volta.\\n\\n"
                     "SOLIS – 95ª CIPM"
                 )
@@ -374,7 +383,7 @@ def nova_solicitacao(request):
                 RegistroAuditoria.objects.create(
                     usuario=request.user, acao="Criação de abono e envio de convite",
                     objeto=f"Abono {abono.protocolo}",
-                    detalhes=f"Policial indicado: {abono.matricula_solicitado}; sem exigência de escala ou reposição."
+                    detalhes=f"Policial indicado: {abono.matricula_solicitado}; data do serviço: {abono.data_servico:%d/%m/%Y}; sem exigência de escala ou reposição."
                 )
                 messages.success(request, "Abono registrado e convite enviado ao policial indicado.")
                 return redirect("dashboard")
