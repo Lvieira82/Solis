@@ -3,6 +3,7 @@
 <a class="back" href="{% url 'dashboard' %}">← Voltar ao painel</a>
 <div class="page-heading"><h1>Nova solicitação</h1></div>
 <section class="panel">
+{% if form.errors %}<div class="alert alert-error"><strong>Não foi possível protocolar. Confira:</strong>{{ form.errors }}</div>{% endif %}
 <form method="post" enctype="multipart/form-data">{% csrf_token %}
 <label>Tipo de solicitação{{ form.tipo }}</label>
 <div id="campos-abono" hidden class="panel" style="margin-top:16px;padding:16px;background:#f8f6f2">
