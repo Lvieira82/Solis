@@ -297,7 +297,7 @@ def decidir_solicitacao(request, pk):
     obj = get_object_or_404(Solicitacao, pk=pk)
     etapa = obj.etapa
     grupos = set(request.user.groups.values_list("name", flat=True))
-    if etapa not in _grupos_etapa(etapa) or not grupos.intersection(_grupos_etapa(etapa)):
+    if not grupos.intersection(_grupos_etapa(etapa)):
         if not (request.user.is_superuser or request.user.groups.filter(name="Administrador").exists()):
             return HttpResponseForbidden("Você não pode analisar esta etapa.")
     decisao = request.POST.get("decisao", "").strip()
