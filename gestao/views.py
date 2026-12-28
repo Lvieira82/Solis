@@ -9,6 +9,7 @@ from django.contrib.auth.hashers import make_password, check_password
 from django.contrib.auth.password_validation import validate_password
 from django.core.exceptions import ValidationError
 from django.db import transaction
+from django.db.models import Q
 from django.db.models.deletion import ProtectedError
 from django.contrib.auth import authenticate, login, logout, get_user_model
 from django.contrib.auth.tokens import default_token_generator
@@ -922,7 +923,22 @@ def admin_cadastros(request):
     ]
     for nome in iniciais:
         TipoSolicitacao.objects.get_or_create(nome=nome)
-    usuarios = list(User.objects.prefetch_related("groups").order_by("username"))
+    busca_usuarios = (request.GET.get("q") or "").strip()
+    consulta_usuarios = User.objects.select_related("policial").prefetch_related("groups")
+    if busca_usuarios:
+        termos = busca_usuarios.split()
+        filtro = (
+            Q(username__icontains=busca_usuarios)
+            | Q(email__icontains=busca_usuarios)
+            | Q(policial__matricula__icontains=busca_usuarios)
+            | Q(first_name__icontains=busca_usuarios)
+            | Q(last_name__icontains=busca_usuarios)
+        )
+        if len(termos) > 1:
+            filtro |= Q(first_name__icontains=termos[0]) & Q(last_name__icontains=" ".join(termos[1:]))
+        usuarios = list(consulta_usuarios.filter(filtro).distinct().order_by("first_name", "last_name", "username"))
+    else:
+        usuarios = list(consulta_usuarios.order_by("first_name", "last_name", "username"))
     for item in usuarios:
         item.nivel_solis = _usuario_nivel(item)
         item.matricula_solis = getattr(getattr(item, "policial", None), "matricula", "—")
@@ -931,6 +947,7 @@ def admin_cadastros(request):
         item.aguardando_ativacao = not item.has_usable_password()
     return render(request, "gestao/admin_cadastros.html", {
         "usuarios": usuarios,
+        "busca_usuarios": busca_usuarios,
         "tipos": TipoSolicitacao.objects.all(),
         "solicitacoes": Solicitacao.objects.select_related("solicitante").order_by("-data_criacao"),
     })
