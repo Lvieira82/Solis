@@ -360,15 +360,15 @@ def nova_solicitacao(request):
                     dados_servico=dados_abono,
                     data_servico=data_servico_abono,
                 )
-                link_abono = request.build_absolute_uri(reverse("aceitar_abono", args=[abono.token_aceite]))
+                caminho_aceite = reverse("aceitar_abono", kwargs={"token": str(abono.token_aceite)})
+                link_abono = request.build_absolute_uri(caminho_aceite)
                 corpo_abono = (
-                    f"Prezado(a) {abono.nome_solicitado},\\n\\n"
-                    "Você foi indicado(a) em uma solicitação de abono de serviço. "
-                    "Consulte os dados e registre seu aceite pelo link individual abaixo:\\n\\n"
-                    f"{link_abono}\\n\\n"
-                    f"Data do serviço relacionado ao abono: {abono.data_servico:%d/%m/%Y}.\\n\\n"
-                    "O abono não é permuta de plantão: você não precisa estar escalado nessa data "
-                    "e não existe serviço de reposição ou data para pagar de volta.\\n\\n"
+                    f"Prezado(a) {abono.nome_solicitado},\n\n"
+                    "Você foi indicado(a) em uma solicitação de abono de serviço.\n\n"
+                    f"Data do serviço: {abono.data_servico:%d/%m/%Y}.\n\n"
+                    "Para consultar a solicitação e registrar seu aceite, acesse o link individual abaixo:\n\n"
+                    f"{link_abono}\n\n"
+                    "Atenciosamente,\n"
                     "SOLIS – 95ª CIPM"
                 )
                 try:
