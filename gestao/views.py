@@ -376,16 +376,31 @@ def nova_solicitacao(request):
                 except Exception:
                     logger.exception("Falha ao enviar convite de abono %s", abono.protocolo)
                     enviado_abono = 0
-                if enviado_abono != 1:
-                    abono.delete()
-                    messages.error(request, "Não foi possível enviar o convite por e-mail. O abono não foi registrado.")
-                    return render(request, "gestao/solicitacao_form.html", {"form": form})
                 RegistroAuditoria.objects.create(
-                    usuario=request.user, acao="Criação de abono e envio de convite",
+                    usuario=request.user,
+                    acao="Criação de solicitação de abono",
                     objeto=f"Abono {abono.protocolo}",
-                    detalhes=f"Policial indicado: {abono.matricula_solicitado}; data do serviço: {abono.data_servico:%d/%m/%Y}; sem exigência de escala ou reposição."
+                    detalhes=(
+                        f"Policial indicado: {abono.matricula_solicitado}; "
+                        f"data do serviço: {abono.data_servico:%d/%m/%Y}; "
+                        "sem exigência de escala ou reposição."
+                    )
                 )
-                messages.success(request, "Abono registrado e convite enviado ao policial indicado.")
+                if enviado_abono == 1:
+                    messages.success(
+                        request,
+                        "Solicitação de abono registrada. O convite foi enviado ao policial indicado."
+                    )
+                else:
+                    logger.error(
+                        "Abono %s registrado, mas o convite não foi enviado ao e-mail %s.",
+                        abono.protocolo, abono.email_solicitado
+                    )
+                    messages.warning(
+                        request,
+                        "Solicitação de abono registrada, mas o e-mail de convite não foi enviado. "
+                        "A solicitação foi preservada; a Administração deverá encaminhar o convite ao policial indicado."
+                    )
                 return redirect("dashboard")
             policial = Policial.objects.filter(user=request.user).first()
             if not policial:
