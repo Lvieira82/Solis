@@ -318,6 +318,27 @@ def decidir_solicitacao(request, pk):
 
 
 @login_required
+@gestao_admin_required
+def consultar_auditoria(request):
+    registros = RegistroAuditoria.objects.select_related("usuario").order_by("-data_hora")
+    termo = (request.GET.get("q") or "").strip()
+    acao = (request.GET.get("acao") or "").strip()
+    if termo:
+        registros = registros.filter(
+            Q(objeto__icontains=termo) | Q(detalhes__icontains=termo)
+            | Q(usuario__username__icontains=termo)
+            | Q(usuario__first_name__icontains=termo)
+            | Q(usuario__last_name__icontains=termo)
+        )
+    if acao:
+        registros = registros.filter(acao__icontains=acao)
+    exclusoes = RegistroExclusao.objects.select_related("usuario").order_by("-criado_em")[:200]
+    return render(request, "gestao/auditoria.html", {
+        "registros": registros[:500], "exclusoes": exclusoes,
+        "busca": termo, "filtro_acao": acao,
+    })
+
+
 def dashboard(request):
     minhas = Solicitacao.objects.filter(solicitante=request.user).order_by("-data_criacao")
     abonos = Abono.objects.filter(solicitante=request.user).order_by("-data_criacao")
