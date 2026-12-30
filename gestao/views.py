@@ -1135,13 +1135,31 @@ def nova_solicitacao(request):
 def baixar_anexo_solicitacao(request, pk, anexo_id):
     anexo = get_object_or_404(AnexoSolicitacao.objects.select_related("solicitacao"), pk=anexo_id, solicitacao_id=pk)
     solicitacao = anexo.solicitacao
-    if solicitacao.solicitante_id != request.user.pk and not request.user.is_staff:
+    tramitacao = TramitacaoSolicitacao.objects.filter(solicitacao=solicitacao).first()
+    grupos = set(request.user.groups.values_list("name", flat=True))
+    etapas = {
+        "spo": {"Chefe de seção", "Chefe de pelotão"},
+        "subcomandante": {"Subcomandante"},
+        "comandante": {"Comandante"},
+    }
+    pode_analisar = solicitacao.etapa in etapas and (
+        _usuario_pode_analisar_unidade(request.user, solicitacao.unidade_origem)
+        if solicitacao.etapa == "spo"
+        else bool(grupos.intersection(etapas[solicitacao.etapa]))
+    )
+    participa = (
+        solicitacao.solicitante_id == request.user.pk
+        or request.user.is_staff
+        or (tramitacao and tramitacao.solicitado_id == request.user.pk)
+        or pode_analisar
+    )
+    if not participa:
         return HttpResponseForbidden("Acesso não autorizado.")
     try:
         arquivo = anexo.arquivo.open("rb")
     except (FileNotFoundError, OSError):
         return HttpResponse("Arquivo não encontrado no armazenamento. Verifique o armazenamento persistente do serviço.", status=404)
-    return FileResponse(arquivo, as_attachment=True, filename=anexo.nome_original, content_type="application/pdf")
+    return FileResponse(arquivo, as_attachment=False, filename=anexo.nome_original, content_type="application/pdf")
 
 @login_required
 def novo_abono(request):
