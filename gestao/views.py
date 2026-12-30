@@ -658,6 +658,10 @@ def _enviar_email_resultado_final(destinatarios, assunto, protocolo, tipo, dados
 def decidir_abono(request, pk):
     if request.method != "POST":
         return HttpResponseForbidden("Ação não permitida.")
+    senha = request.POST.get("senha", "")
+    if not senha or not request.user.check_password(senha):
+        messages.error(request, "Senha do sistema incorreta. A decisão não foi registrada.")
+        return redirect("detalhe_abono", pk=pk)
     with transaction.atomic():
         obj = get_object_or_404(Abono.objects.select_for_update(of=("self",)).select_related("unidade_origem"), pk=pk)
         etapa = obj.etapa
@@ -714,6 +718,11 @@ def decidir_abono(request, pk):
 def decidir_solicitacao(request, pk):
     if request.method != "POST":
         return HttpResponseForbidden("Ação não permitida.")
+
+    senha = request.POST.get("senha", "")
+    if not senha or not request.user.check_password(senha):
+        messages.error(request, "Senha do sistema incorreta. O parecer não foi registrado.")
+        return redirect("detalhe_solicitacao", pk=pk)
 
     decisao = (request.POST.get("decisao") or "").strip().lower()
     parecer = (request.POST.get("parecer") or "").strip()
