@@ -2,6 +2,7 @@
 <a class="back" href="{% url 'dashboard' %}">← Voltar ao painel</a>
 <div class="page-heading"><div class="eyebrow">ÁREA RESTRITA</div><h1>Administração do sistema</h1><p class="muted">Cadastre novas modalidades de solicitação e gerencie usuários e protocolos.</p></div>
 <div class="section-head"><h2>Auditoria</h2><a href="{% url 'consultar_auditoria' %}">Consultar atividades e exclusões →</a></div>
+<div class="section-head"><h2>Carga fixa de material bélico</h2><a href="{% url 'minhas_cargas_fixas' %}">Gerenciar solicitações de carga fixa →</a></div>
 <div class="section-head"><h2>Tipos de solicitação</h2><a href="{% url 'cadastrar_tipo_solicitacao' %}">＋ Cadastrar nova solicitação</a></div>
 <div class="table-wrap"><table><thead><tr><th>Nome</th><th>Descrição</th><th>Status</th><th>Ação</th></tr></thead><tbody>
 {% for t in tipos %}<tr><td>{{ t.nome }}</td><td>{{ t.descricao|default:"—" }}</td><td>{% if t.ativo %}Disponível{% else %}Desativada{% endif %}</td><td>{% if t.ativo %}<form method="post" action="{% url 'excluir_tipo_solicitacao' t.pk %}" onsubmit="return confirm('Desativar esta modalidade? Os protocolos antigos serão preservados.')">{% csrf_token %}<button class="btn danger small">Excluir</button></form>{% else %}—{% endif %}</td></tr>{% empty %}<tr><td colspan="4" class="empty">Nenhum tipo cadastrado. Cadastre as modalidades iniciais.</td></tr>{% endfor %}
