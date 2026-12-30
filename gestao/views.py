@@ -864,27 +864,29 @@ def detalhe_solicitacao(request, pk):
 @login_required
 @login_required
 def pdf_solicitacao(request, pk):
-    """Gera o PDF da solicitação com tratamento de caracteres incompatíveis."""
-    obj = get_object_or_404(Solicitacao.objects.select_related("solicitante"), pk=pk)
+    """Gera o PDF protocolado com brasão, data real e assinaturas eletrônicas registradas."""
+    obj = get_object_or_404(
+        Solicitacao.objects.select_related("solicitante").prefetch_related("anexos", "assinaturas__usuario"),
+        pk=pk,
+    )
     if obj.solicitante_id != request.user.pk and not request.user.is_staff:
         return HttpResponseForbidden("Acesso não autorizado.")
 
     try:
         from io import BytesIO
         from xml.sax.saxutils import escape
+        from django.contrib.staticfiles import finders
         from reportlab.lib.enums import TA_CENTER, TA_JUSTIFY
         from reportlab.lib import colors
         from reportlab.lib.pagesizes import A4
         from reportlab.lib.styles import getSampleStyleSheet, ParagraphStyle
         from reportlab.lib.units import mm
-        from reportlab.platypus import SimpleDocTemplate, Paragraph, Spacer, HRFlowable
+        from reportlab.platypus import SimpleDocTemplate, Paragraph, Spacer, HRFlowable, Image, Table, TableStyle
     except ImportError:
         return HttpResponse("Biblioteca de geração de PDF indisponível no servidor.", status=503)
 
     def texto_pdf(valor):
-        """Converte texto para o conjunto de caracteres suportado pela fonte Helvetica."""
-        texto = str(valor or "")
-        return texto.encode("cp1252", errors="replace").decode("cp1252")
+        return str(valor or "").encode("cp1252", errors="replace").decode("cp1252")
 
     try:
         policial = Policial.objects.filter(user=obj.solicitante).first()
@@ -894,30 +896,40 @@ def pdf_solicitacao(request, pk):
         tipo = texto_pdf(obj.tipo or "Não informado")
         etapa = texto_pdf(obj.get_etapa_display())
         descricao_original = texto_pdf(obj.descricao or "")
-        descricao = escape(descricao_original).replace("\\r\n", "\n").replace("\\r", "\n").replace("\n", "<br/>")
+        descricao = escape(descricao_original).replace("\\r\\n", "\\n").replace("\\r", "\\n").replace("\\n", "<br/>")
         anexos = ", ".join(texto_pdf(a.nome_original) for a in obj.anexos.all())
         anexos = escape(anexos or "Nenhum documento anexado.")
+        data_solicitacao = timezone.localtime(obj.data_criacao).strftime("%d/%m/%Y")
+        assinaturas = list(obj.assinaturas.select_related("usuario").order_by("assinado_em"))
 
         styles = getSampleStyleSheet()
-        styles.add(ParagraphStyle(name="SOLISCabecalho", parent=styles["Title"], fontName="Helvetica-Bold", fontSize=14, leading=18, alignment=TA_CENTER, spaceAfter=5))
-        styles.add(ParagraphStyle(name="SOLISSub", parent=styles["Normal"], fontName="Helvetica-Bold", fontSize=10, leading=14, alignment=TA_CENTER, spaceAfter=3))
+        styles.add(ParagraphStyle(name="SOLISCabecalho", parent=styles["Title"], fontName="Helvetica-Bold", fontSize=13, leading=16, alignment=TA_CENTER, spaceAfter=4))
+        styles.add(ParagraphStyle(name="SOLISSub", parent=styles["Normal"], fontName="Helvetica-Bold", fontSize=9, leading=12, alignment=TA_CENTER, spaceAfter=2))
         styles.add(ParagraphStyle(name="SOLISCorpo", parent=styles["BodyText"], fontName="Helvetica", fontSize=10, leading=16, alignment=TA_JUSTIFY, spaceAfter=8))
         styles.add(ParagraphStyle(name="SOLISProtocolo", parent=styles["Normal"], fontName="Helvetica-Bold", fontSize=11, leading=16, spaceAfter=8))
+        styles.add(ParagraphStyle(name="SOLISAssinatura", parent=styles["Normal"], fontName="Helvetica", fontSize=8, leading=11, spaceAfter=7))
 
         buffer = BytesIO()
         doc = SimpleDocTemplate(
             buffer, pagesize=A4, rightMargin=22*mm, leftMargin=22*mm,
-            topMargin=20*mm, bottomMargin=20*mm,
+            topMargin=15*mm, bottomMargin=18*mm,
             title=f"Solicitação {protocolo}", author="SOLIS - 95ª CIPM"
         )
-        story = [
+        story = []
+        caminho_logo = finders.find("logos/brasao_95cipm.webp")
+        if caminho_logo:
+            logo = Image(caminho_logo, width=25*mm, height=25*mm, kind="proportional")
+            logo.hAlign = "CENTER"
+            story.extend([logo, Spacer(1, 5)])
+        story.extend([
             Paragraph("POLÍCIA MILITAR DA BAHIA", styles["SOLISCabecalho"]),
             Paragraph("COMANDO DE POLICIAMENTO DA REGIÃO LITORAL NORTE", styles["SOLISSub"]),
             Paragraph("95ª CIPM / CATU", styles["SOLISSub"]),
-            Spacer(1, 12),
+            Spacer(1, 10),
             HRFlowable(width="100%", thickness=1, color=colors.HexColor("#907c64")),
-            Spacer(1, 16),
+            Spacer(1, 14),
             Paragraph(f"PROTOCOLO: {escape(protocolo)}", styles["SOLISProtocolo"]),
+            Paragraph(f"<b>DATA DA SOLICITAÇÃO:</b> {data_solicitacao}", styles["Normal"]),
             Paragraph(f"<b>DE:</b> {escape(nome)}", styles["Normal"]),
             Paragraph(f"<b>MATRÍCULA:</b> {escape(matricula)}", styles["Normal"]),
             Paragraph("<b>AO:</b> Maj PM Cmt da 95ª CIPM", styles["Normal"]),
@@ -926,18 +938,45 @@ def pdf_solicitacao(request, pk):
             Paragraph("Senhor Comandante,", styles["Normal"]),
             Spacer(1, 10),
             Paragraph(descricao, styles["SOLISCorpo"]),
-            Spacer(1, 24),
-            Paragraph("Catu, ____ de __________________ de ______.", styles["Normal"]),
-            Spacer(1, 24),
-            Paragraph("Respeitosamente,", styles["Normal"]),
-            Spacer(1, 38),
-            Paragraph("____________________________________<br/>Assinatura eletrônica pendente de integração", styles["Normal"]),
             Spacer(1, 20),
+            Paragraph(f"Catu, {data_solicitacao}.", styles["Normal"]),
+            Spacer(1, 20),
+            Paragraph("Respeitosamente,", styles["Normal"]),
+            Spacer(1, 18),
+        ])
+
+        if assinaturas:
+            story.append(Paragraph("<b>ASSINATURA(S) ELETRÔNICA(S) REGISTRADA(S)</b>", styles["Normal"]))
+            story.append(Spacer(1, 7))
+            for assinatura in assinaturas:
+                policial_assinante = Policial.objects.filter(user_id=assinatura.usuario_id).first()
+                matricula_assinante = policial_assinante.matricula if policial_assinante else assinatura.usuario.get_username()
+                nome_assinante = assinatura.nome_completo or assinatura.usuario.get_full_name() or assinatura.usuario.get_username()
+                data_assinatura = timezone.localtime(assinatura.assinado_em).strftime("%d/%m/%Y às %H:%M:%S")
+                story.append(Paragraph(
+                    f"<b>{escape(texto_pdf(nome_assinante))}</b><br/>"
+                    f"Matrícula: {escape(texto_pdf(matricula_assinante))}<br/>"
+                    f"Posto/graduação: {escape(texto_pdf(assinatura.posto_graduacao or 'Não informado'))}<br/>"
+                    f"Qualificação: {escape(texto_pdf(assinatura.cargo or assinatura.papel))}<br/>"
+                    f"Assinado eletronicamente em: {data_assinatura}<br/>"
+                    f"Registro de integridade (SHA-256): {escape(assinatura.registro_hash)}",
+                    styles["SOLISAssinatura"],
+                ))
+                story.append(HRFlowable(width="100%", thickness=0.5, color=colors.lightgrey))
+                story.append(Spacer(1, 5))
+        else:
+            story.append(Paragraph(
+                "<b>ASSINATURA ELETRÔNICA:</b> ainda não há assinatura autenticada registrada para esta solicitação.",
+                styles["SOLISAssinatura"],
+            ))
+
+        story.extend([
+            Spacer(1, 12),
             Paragraph(f"<b>Situação:</b> {escape(etapa)}", styles["Normal"]),
             Spacer(1, 10),
             Paragraph("<b>Comprovantes anexados:</b>", styles["Normal"]),
             Paragraph(anexos, styles["Normal"]),
-        ]
+        ])
         doc.build(story)
         pdf = buffer.getvalue()
         if not pdf.startswith(b"%PDF-"):
@@ -952,7 +991,6 @@ def pdf_solicitacao(request, pk):
     response = HttpResponse(pdf, content_type="application/pdf")
     response["Content-Disposition"] = f'attachment; filename="SOLIS_{str(obj.protocolo).replace(".", "_")}.pdf"'
     return response
-
 
 
 from functools import wraps
