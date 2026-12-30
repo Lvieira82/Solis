@@ -10,6 +10,7 @@ urlpatterns = [
     path("administracao/usuarios/<int:pk>/editar/", views.usuario_editar, name="usuario_editar"),
     path("administracao/usuarios/<int:pk>/reenviar-convite/", views.reenviar_convite_ativacao, name="reenviar_convite_ativacao"),
     path("administracao/usuarios/<int:pk>/desativar/", views.usuario_excluir, name="usuario_excluir"),
+    path("administracao/usuarios/<int:pk>/ativar/", views.usuario_ativar, name="usuario_ativar"),
     path("administracao/policiais/<int:pk>/excluir-cadastro/", views.excluir_cadastro_policial, name="excluir_cadastro_policial"),
     path("administracao/usuarios/<int:pk>/excluir/", views.excluir_usuario, name="excluir_usuario"),
     path("administracao/solicitacoes/<int:pk>/excluir/", views.excluir_solicitacao, name="excluir_solicitacao"),
