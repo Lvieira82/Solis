@@ -23,7 +23,7 @@ from django.urls import reverse
 from django.utils.http import url_has_allowed_host_and_scheme
 from django.utils import timezone
 from .forms import SolicitacaoForm, AbonoForm
-from .models import RegistroExclusao, Solicitacao, Abono, Policial, PerfilUsuario, RegistroAuditoria, TipoSolicitacao, CodigoRecuperacaoSenha, AnexoSolicitacao, TramitacaoSolicitacao, CodigoAssinatura, AssinaturaEletronica, ConcessaoDispensa, CreditoDispensa, EscalaServico, EscalaPolicial, UtilizacaoDispensa, ImportacaoEscala, CodigoJornada, UnidadeOrganizacional
+from .models import RegistroExclusao, SolicitacaoCargaFixa, Solicitacao, Abono, Policial, PerfilUsuario, RegistroAuditoria, TipoSolicitacao, CodigoRecuperacaoSenha, AnexoSolicitacao, TramitacaoSolicitacao, CodigoAssinatura, AssinaturaEletronica, ConcessaoDispensa, CreditoDispensa, EscalaServico, EscalaPolicial, UtilizacaoDispensa, ImportacaoEscala, CodigoJornada, UnidadeOrganizacional
 from .notifications import enviar_whatsapp_modelo
 
 def login_view(request):
@@ -261,6 +261,100 @@ def _grupos_etapa(etapa):
 
 
 @login_required
+@login_required
+def nova_carga_fixa(request):
+    if request.method == "POST":
+        descricao = (request.POST.get("descricao") or "").strip()
+        nomes = request.POST.getlist("item_nome[]")
+        quantidades = request.POST.getlist("item_quantidade[]")
+        itens = []
+        for nome, quantidade in zip(nomes, quantidades):
+            nome, quantidade = nome.strip(), quantidade.strip()
+            if nome or quantidade:
+                if not nome or not quantidade.isdigit() or int(quantidade) < 1:
+                    messages.error(request, "Informe o material e uma quantidade inteira positiva em cada item.")
+                    return render(request, "gestao/carga_fixa_form.html")
+                itens.append({"material": nome, "quantidade": int(quantidade)})
+        if not itens:
+            messages.error(request, "Inclua ao menos um item na solicitação.")
+            return render(request, "gestao/carga_fixa_form.html")
+        import uuid
+        protocolo = f"CFM-{timezone.localtime().strftime('%Y%m%d')}-{uuid.uuid4().hex[:6].upper()}"
+        obj = SolicitacaoCargaFixa.objects.create(protocolo=protocolo, solicitante=request.user, descricao=descricao, itens=itens)
+        RegistroAuditoria.objects.create(usuario=request.user, acao="Solicitação de carga fixa de material bélico", objeto=obj.protocolo)
+        messages.success(request, "Solicitação de carga fixa protocolada e encaminhada à SMP.")
+        return redirect("detalhe_carga_fixa", pk=obj.pk)
+    return render(request, "gestao/carga_fixa_form.html")
+
+
+@login_required
+def minhas_cargas_fixas(request):
+    grupos = set(request.user.groups.values_list("name", flat=True))
+    admin = request.user.is_superuser or request.user.is_staff or "Administrador" in grupos
+    qs = SolicitacaoCargaFixa.objects.select_related("solicitante")
+    if not admin and not grupos.intersection({"SMP", "CORSET", "SAA", "Comandante"}):
+        qs = qs.filter(solicitante=request.user)
+    return render(request, "gestao/carga_fixa_lista.html", {"solicitacoes": qs})
+
+
+@login_required
+def detalhe_carga_fixa(request, pk):
+    obj = get_object_or_404(SolicitacaoCargaFixa.objects.select_related("solicitante"), pk=pk)
+    grupos = set(request.user.groups.values_list("name", flat=True))
+    admin = request.user.is_superuser or request.user.is_staff or "Administrador" in grupos
+    atribuicoes = {"smp": "SMP", "corset": "CORSET", "saa": "SAA", "comandante": "Comandante"}
+    pode_ver = admin or obj.solicitante_id == request.user.pk or bool(grupos.intersection(set(atribuicoes.values())))
+    if not pode_ver:
+        return HttpResponseForbidden("Acesso não autorizado.")
+    if request.method == "POST":
+        papel = atribuicoes.get(obj.etapa)
+        if not (admin or (papel and papel in grupos)):
+            return HttpResponseForbidden("Seu perfil não pode atuar nesta etapa.")
+        with transaction.atomic():
+            obj = SolicitacaoCargaFixa.objects.select_for_update().get(pk=pk)
+            parecer = (request.POST.get("parecer") or "").strip()
+            decisao = (request.POST.get("decisao") or "").strip()
+            if obj.etapa == "smp":
+                if decisao not in ("sim", "nao") or not parecer:
+                    messages.error(request, "Informe a disponibilidade e a justificativa da SMP.")
+                    return redirect("detalhe_carga_fixa", pk=pk)
+                obj.disponibilidade_smp, obj.parecer_smp = decisao, parecer
+                obj.etapa = "corset" if decisao == "sim" else "encerrada"
+            elif obj.etapa in ("corset", "saa"):
+                respostas = {}
+                for i, item in enumerate(obj.itens):
+                    valor = request.POST.get(f"item_{i}")
+                    if valor not in ("sim", "nao"):
+                        messages.error(request, "Emita parecer para todos os itens antes de avançar.")
+                        return redirect("detalhe_carga_fixa", pk=pk)
+                    respostas[str(i)] = valor
+                if not parecer:
+                    messages.error(request, "Informe o parecer da seção.")
+                    return redirect("detalhe_carga_fixa", pk=pk)
+                if obj.etapa == "corset":
+                    obj.parecer_corset = {"itens": respostas, "texto": parecer}
+                    obj.assinatura_corset = timezone.now()
+                    obj.etapa = "saa"
+                else:
+                    obj.parecer_saa = {"itens": respostas, "texto": parecer}
+                    obj.assinatura_saa = timezone.now()
+                    obj.etapa = "comandante"
+            elif obj.etapa == "comandante":
+                if decisao not in ("sim", "nao") or not parecer:
+                    messages.error(request, "Informe a decisão e sua fundamentação.")
+                    return redirect("detalhe_carga_fixa", pk=pk)
+                obj.decisao_comandante = ("DEFERIDO: " if decisao == "sim" else "INDEFERIDO: ") + parecer
+                obj.etapa = "concluida" if decisao == "sim" else "indeferida"
+            else:
+                return HttpResponseForbidden("Esta solicitação já foi encerrada.")
+            obj.save()
+            RegistroAuditoria.objects.create(usuario=request.user, acao="Tramitação de carga fixa", objeto=obj.protocolo, detalhes=f"Etapa concluída: {papel or 'Administração'}; próxima etapa: {obj.etapa}.")
+        messages.success(request, "Etapa registrada e solicitação encaminhada.")
+        return redirect("detalhe_carga_fixa", pk=pk)
+    return render(request, "gestao/carga_fixa_detalhe.html", {"obj": obj, "pode_atuar": admin or atribuicoes.get(obj.etapa) in grupos, "papel": atribuicoes.get(obj.etapa)})
+
+\n
+
 def analisar_solicitacoes(request):
     grupos = set(request.user.groups.values_list("name", flat=True))
     etapas = [etapa for etapa, nomes in [
