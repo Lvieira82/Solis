@@ -567,7 +567,7 @@ def decidir_solicitacao(request, pk):
     try:
         with transaction.atomic():
             obj = get_object_or_404(
-                Solicitacao.objects.select_for_update().select_related("solicitante", "unidade_origem"),
+                Solicitacao.objects.select_for_update(of=("self",)).select_related("solicitante", "unidade_origem"),
                 pk=pk,
             )
             etapa = obj.etapa
