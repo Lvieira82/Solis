@@ -1,0 +1,21 @@
+{% extends 'gestao/base.html' %}
+{% block title %}Indicadores de tramitação | SOLIS{% endblock %}
+{% block content %}
+<div class="welcome"><div><div class="eyebrow">95ª CIPM · GESTÃO</div><h1>Indicadores de tramitação</h1><p class="muted">Acompanhamento de volume, participantes e tempo de resposta.</p></div></div>
+<section class="panel"><form method="get" style="display:flex;gap:12px;align-items:end;flex-wrap:wrap">
+<label>Data inicial <input type="date" name="inicio" value="{{ inicio }}"></label>
+<label>Data final <input type="date" name="fim" value="{{ fim }}"></label>
+<button class="btn primary" type="submit">Aplicar período</button>
+<a class="btn" href="{% url 'indicadores_tramitacao' %}">Limpar</a>
+</form></section>
+<div class="stats"><div class="stat"><span>Solicitações no período</span><strong>{{ total }}</strong></div><div class="stat"><span>Em tramitação</span><strong>{{ pendentes }}</strong></div><div class="stat"><span>Finalizadas</span><strong>{{ concluidos }}</strong></div></div>
+<div class="stats"><div class="stat"><span>Tempo médio total (horas)</span><strong>{% if tempo_medio != None %}{{ tempo_medio|floatformat:1 }}{% else %}—{% endif %}</strong></div><div class="stat"><span>Maior espera atual (horas)</span><strong>{% if tempo_maximo != None %}{{ tempo_maximo|floatformat:1 }}{% else %}—{% endif %}</strong></div></div>
+<section class="panel"><h2>Tempo por etapa</h2>
+{% if tempos_etapas %}<p><b>Mais demorada:</b> {{ etapa_mais_dem_dem.etapa }} ({{ etapa_mais_dem_dem.media|floatformat:1 }} h de média).</p><p><b>Mais rápida:</b> {{ etapa_mais_rapida.etapa }} ({{ etapa_mais_rapida.media|floatformat:1 }} h de média).</p>
+<div class="table-wrap"><table><thead><tr><th>Etapa</th><th>Registros com duração</th><th>Média (h)</th><th>Maior duração (h)</th></tr></thead><tbody>{% for e in tempos_etapas %}<tr><td>{{ e.etapa }}</td><td>{{ e.quantidade }}</td><td>{{ e.media|floatformat:1 }}</td><td>{{ e.maximo|floatformat:1 }}</td></tr>{% endfor %}</tbody></table></div>
+{% else %}<p class="muted">Ainda não há registros de início e encerramento suficientes para calcular a duração das etapas. Os tempos por etapa só serão confiáveis quando cada entrada e saída for registrada.</p>{% endif %}
+<p class="muted">Registros de etapa disponíveis para cálculo: {{ cobertura_etapas }}.</p></section>
+<div class="panel"><h2>Policiais que mais solicitam</h2><div class="table-wrap"><table><thead><tr><th>Policial</th><th>Quantidade</th></tr></thead><tbody>{% for chave, qtd in ranking_solicitantes %}<tr><td>{{ chave.1 }}</td><td>{{ qtd }}</td></tr>{% empty %}<tr><td colspan="2">Sem dados no período.</td></tr>{% endfor %}</tbody></table></div></div>
+<div class="panel"><h2>Policiais mais solicitados</h2><div class="table-wrap"><table><thead><tr><th>Policial indicado</th><th>Convites/solicitações</th></tr></thead><tbody>{% for chave, qtd in ranking_indicados %}<tr><td>{{ chave.1 }}</td><td>{{ qtd }}</td></tr>{% empty %}<tr><td colspan="2">Sem dados no período.</td></tr>{% endfor %}</tbody></table></div></div>
+<p class="muted">Nota metodológica: o tempo médio total considera processos finalizados que possuem data de encerramento registrada no histórico. Processos antigos sem esse registro não são estimados artificialmente.</p>
+{% endblock %}
