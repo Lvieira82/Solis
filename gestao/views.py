@@ -1016,6 +1016,7 @@ def admin_cadastros(request):
         item.matricula_solis = getattr(getattr(item, "policial", None), "matricula", "—")
         item.pelotao_solis = getattr(getattr(item, "policial", None), "pelotao", "—")
         item.posto_solis = getattr(getattr(item, "policial", None), "posto_graduacao", "—")
+        item.secao_solis = getattr(getattr(item, "policial", None), "unidade_organizacional", None) or "Não vinculada"
         item.aguardando_ativacao = not item.has_usable_password()
     return render(request, "gestao/admin_cadastros.html", {
         "usuarios": usuarios,
