@@ -5,6 +5,7 @@
 <div class="eyebrow">TRAMITAÇÃO DE ABONO</div>
 <h1>Abono de serviço</h1>
 <p class="muted">Protocolo {{ obj.protocolo }}</p>
+<div class="form-actions"><a class="btn primary" href="{% url 'pdf_abono' obj.pk %}" target="_blank" rel="noopener">Visualizar / imprimir PDF</a></div>
 <div class="detail">
 <b>Solicitante</b><span>{{ obj.solicitante.get_full_name|default:obj.solicitante.username }}</span>
 <b>Policial indicado</b><span>{{ obj.nome_solicitado }} · {{ obj.matricula_solicitado }}</span>
