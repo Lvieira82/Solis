@@ -1,3 +1,4 @@
+import json
 import logging
 logger = logging.getLogger(__name__)
 import os, re, secrets, hashlib
@@ -1119,9 +1120,21 @@ def usuario_excluir(request, pk):
     User=get_user_model(); usuario=get_object_or_404(User,pk=pk)
     if usuario.pk==request.user.pk or usuario.is_superuser: messages.error(request,'Não é permitido desativar sua própria conta ou um superusuário.')
     else:
-        usuario.is_active=False; usuario.save(update_fields=['is_active'])
-        RegistroAuditoria.objects.create(usuario=request.user,acao='Desativação de usuário',objeto=usuario.username)
-        messages.success(request,'Acesso desativado; histórico preservado.')
+        policial = Policial.objects.filter(user=usuario).first()
+        resumo = {
+            "username": usuario.username, "nome": usuario.get_full_name(),
+            "email": usuario.email, "ativo_antes": usuario.is_active,
+            "matricula": policial.matricula if policial else None,
+            "posto_graduacao": policial.posto_graduacao if policial else None,
+            "pelotao": policial.pelotao if policial else None,
+        }
+        usuario.is_active = False
+        usuario.save(update_fields=["is_active"])
+        RegistroAuditoria.objects.create(
+            usuario=request.user, acao="Desativação de usuário", objeto=usuario.username,
+            detalhes=json.dumps(resumo, ensure_ascii=False),
+        )
+        messages.success(request, "Acesso desativado; histórico preservado.")
     return redirect('admin_cadastros')
 
 @gestao_admin_required
