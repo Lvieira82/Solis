@@ -480,7 +480,8 @@ def detalhe_abono(request, pk):
         bool(grupos.intersection(etapas_grupos[obj.etapa])) if obj.etapa != "spo"
         else _usuario_pode_analisar_unidade(request.user, unidade)
     ))
-    if not (pode or request.user.is_staff or obj.solicitante_id == request.user.pk):
+    pode_ver_comandante = "Comandante" in grupos and obj.etapa in ("aguardando_aceite", "spo", "subcomandante", "comandante")
+    if not (pode or pode_ver_comandante or request.user.is_staff or obj.solicitante_id == request.user.pk):
         return HttpResponseForbidden("Acesso não autorizado.")
     return render(request, "gestao/detalhe_abono.html", {"obj": obj, "pode_analisar": pode})
 
@@ -658,6 +659,14 @@ def _gerar_pdf_email(obj, tipo_documento):
     return conteudo
 
 
+def _notificar_resultado_com_pdf(destinatarios, assunto, protocolo, tipo, dados_servico, status_final, obj, tipo_documento):
+    try:
+        pdf = _gerar_pdf_email(obj, tipo_documento)
+        _enviar_email_resultado_final(destinatarios, assunto, protocolo, tipo, dados_servico, status_final, pdf)
+    except Exception:
+        logger.exception("Falha ao gerar/anexar/enviar PDF do resultado final do protocolo %s", protocolo)
+
+
 def _enviar_email_resultado_final(destinatarios, assunto, protocolo, tipo, dados_servico, status_final, pdf_bytes=None):
     """Notifica as partes envolvidas quando uma solicitação recebe decisão final."""
     emails = sorted({(email or "").strip() for email in destinatarios if (email or "").strip()})
@@ -748,9 +757,9 @@ def decidir_abono(request, pk):
             protocolo = obj.protocolo
             tipo = obj.get_tipo_display()
             assunto = f"Resultado do abono de serviço – Protocolo {protocolo}"
-            transaction.on_commit(lambda: _enviar_email_resultado_final(
+            transaction.on_commit(lambda: _notificar_resultado_com_pdf(
                 destinatarios, assunto, protocolo, tipo, dados_servico, status_final,
-                _gerar_pdf_email(Abono.objects.select_related("solicitante").get(pk=abono_id), "abono"),
+                Abono.objects.select_related("solicitante").get(pk=abono_id), "abono",
             ))
     messages.success(request, "Parecer registrado e encaminhado à próxima autoridade." if decisao == "autorizar" and etapa != "comandante" else ("Abono deferido pelo Comandante." if decisao == "autorizar" else "Abono indeferido."))
     return redirect("analisar_solicitacoes")
@@ -849,11 +858,11 @@ def decidir_solicitacao(request, pk):
                     dados_servico += f" | Serviço do solicitante: {obj.data_servico_solicitante:%d/%m/%Y}"
                 if obj.data_servico_solicitado:
                     dados_servico += f" | Serviço do policial indicado: {obj.data_servico_solicitado:%d/%m/%Y}"
-                transaction.on_commit(lambda: _enviar_email_resultado_final(
+                transaction.on_commit(lambda: _notificar_resultado_com_pdf(
                     destinatarios,
                     f"Resultado da solicitação: {obj.tipo} – Protocolo {obj.protocolo}",
                     obj.protocolo, obj.tipo, dados_servico, status_final,
-                    _gerar_pdf_email(Solicitacao.objects.select_related("solicitante").get(pk=obj.pk), "solicitacao"),
+                    Solicitacao.objects.select_related("solicitante").get(pk=obj.pk), "solicitacao",
                 ))
 
         if decisao == "negar":
@@ -1306,7 +1315,8 @@ def detalhe_solicitacao(request, pk):
         _usuario_pode_analisar_unidade(request.user, obj.unidade_origem)
         if obj.etapa == "spo" else bool(grupos.intersection(etapa_grupos[obj.etapa]))
     ))
-    participa = obj.solicitante_id == request.user.pk or request.user.is_staff or (tramitacao and tramitacao.solicitado_id == request.user.pk) or pode_analisar
+    pode_ver_comandante = "Comandante" in grupos and obj.etapa in ("spo", "subcomandante", "comandante")
+    participa = obj.solicitante_id == request.user.pk or request.user.is_staff or (tramitacao and tramitacao.solicitado_id == request.user.pk) or pode_analisar or pode_ver_comandante
     if not participa:
         return HttpResponseForbidden("Acesso não autorizado.")
     return render(request, "gestao/detalhe_solicitacao.html", {
