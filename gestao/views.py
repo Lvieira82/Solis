@@ -344,7 +344,7 @@ def _usuario_responsavel_carga_fixa(usuario, etapa=None):
         if unidade and unidade.ativa:
             sigla = (unidade.sigla or "").strip().casefold()
             nome = (unidade.nome or "").strip().casefold()
-            if sigla == codigo or sigla.startswith(codigo + "-") or nome.startswith(papel.casefold()):
+            if (sigla == codigo or sigla.startswith(codigo + "-") or nome.startswith(papel.casefold()) or (codigo == "saa" and sigla in {"sso", "sso/rh", "ssorh"})):
                 return True
     return False
 
