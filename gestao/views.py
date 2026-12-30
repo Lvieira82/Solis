@@ -502,7 +502,7 @@ def decidir_abono(request, pk):
     if request.method != "POST":
         return HttpResponseForbidden("Ação não permitida.")
     with transaction.atomic():
-        obj = get_object_or_404(Abono.objects.select_for_update().select_related("unidade_origem"), pk=pk)
+        obj = get_object_or_404(Abono.objects.select_for_update(of=("self",)).select_related("unidade_origem"), pk=pk)
         etapa = obj.etapa
         if not obj.aceito_em or etapa not in ("spo", "subcomandante", "comandante"):
             return HttpResponseForbidden("Abono ainda não aceito ou fora de etapa de análise.")
