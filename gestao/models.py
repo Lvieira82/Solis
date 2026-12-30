@@ -337,3 +337,36 @@ class RegistroExclusao(models.Model):
 
     class Meta:
         ordering = ["-criado_em"]
+
+
+class SolicitacaoCargaFixa(models.Model):
+    ETAPAS = [
+        ("smp", "Aguardando disponibilidade da SMP"),
+        ("corset", "Aguardando parecer da CORSET"),
+        ("saa", "Aguardando parecer da SAA"),
+        ("comandante", "Aguardando decisão do Comandante"),
+        ("concluida", "Concluída"),
+        ("encerrada", "Encerrada por indisponibilidade"),
+        ("indeferida", "Indeferida"),
+    ]
+    protocolo = models.CharField(max_length=40, unique=True, editable=False)
+    solicitante = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="cargas_fixas_solicitadas")
+    descricao = models.TextField(blank=True)
+    itens = models.JSONField(default=list)
+    etapa = models.CharField(max_length=20, choices=ETAPAS, default="smp")
+    disponibilidade_smp = models.CharField(max_length=3, choices=[("sim","Sim"),("nao","Não")], blank=True)
+    parecer_smp = models.TextField(blank=True)
+    parecer_corset = models.JSONField(default=dict, blank=True)
+    assinatura_corset = models.DateTimeField(null=True, blank=True)
+    parecer_saa = models.JSONField(default=dict, blank=True)
+    assinatura_saa = models.DateTimeField(null=True, blank=True)
+    decisao_comandante = models.TextField(blank=True)
+    criada_em = models.DateTimeField(default=timezone.now)
+
+    class Meta:
+        ordering = ["-criada_em"]
+        verbose_name = "Solicitação de carga fixa de material bélico"
+        verbose_name_plural = "Solicitações de carga fixa de material bélico"
+
+    def __str__(self):
+        return f"Carga fixa {self.protocolo}"
