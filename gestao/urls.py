@@ -3,6 +3,7 @@ from . import views
 urlpatterns = [
     path("administracao/", views.admin_cadastros, name="admin_cadastros"),
     path("administracao/auditoria/", views.consultar_auditoria, name="consultar_auditoria"),
+    path("indicadores/tramitacao/", views.indicadores_tramitacao, name="indicadores_tramitacao"),
     path("administracao/importar-policiais/", views.importar_policiais_csv, name="importar_policiais_csv"),
     path("administracao/tipos/novo/", views.cadastrar_tipo_solicitacao, name="cadastrar_tipo_solicitacao"),
     path("administracao/tipos/<int:pk>/excluir/", views.excluir_tipo_solicitacao, name="excluir_tipo_solicitacao"),
