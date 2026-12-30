@@ -994,8 +994,13 @@ def novo_abono(request):
         if not policial.user.email:
             messages.error(request, "O policial localizado não possui e-mail cadastrado. Atualize o cadastro antes de enviar o convite.")
             return render(request, "gestao/abono_form.html", {"form": form})
+        unidade_origem = _unidade_do_solicitante(request.user)
+        if not unidade_origem:
+            messages.error(request, "O solicitante não possui unidade organizacional vinculada. Atualize a lotação antes de registrar o abono.")
+            return render(request, "gestao/abono_form.html", {"form": form})
         obj = form.save(commit=False)
         obj.solicitante = request.user
+        obj.unidade_origem = unidade_origem
         obj.nome_solicitado = policial.user.get_full_name() or policial.user.get_username()
         obj.email_solicitado = policial.user.email
         obj.matricula_solicitado = policial.matricula
