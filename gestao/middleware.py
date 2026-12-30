@@ -9,11 +9,14 @@ class AuditoriaAcoesMiddleware(MiddlewareMixin):
     METODOS = {"POST", "PUT", "PATCH", "DELETE"}
 
     def process_response(self, request, response):
-        if request.method not in self.METODOS or request.path.startswith(("/static/", "/media/")):
+        if request.path.startswith(("/static/", "/media/")) or request.path == "/favicon.ico":
+            return response
+        autenticado = bool(getattr(request, "user", None) and request.user.is_authenticated)
+        if request.method not in self.METODOS and not autenticado:
             return response
         try:
             from .models import RegistroAuditoria
-            usuario = request.user if getattr(request, "user", None) and request.user.is_authenticated else None
+            usuario = request.user if autenticado else None
             ip = request.META.get("HTTP_X_FORWARDED_FOR", "").split(",")[0].strip() or request.META.get("REMOTE_ADDR", "")
             detalhes = {
                 "metodo": request.method,
@@ -23,7 +26,8 @@ class AuditoriaAcoesMiddleware(MiddlewareMixin):
                 "user_agent": request.META.get("HTTP_USER_AGENT", "")[:255],
                 "resultado": "sucesso" if response.status_code < 400 else "falha",
             }
-            RegistroAuditoria.objects.create(usuario=usuario, acao="Requisição de alteração",
+            acao = "Ação de alteração" if request.method in self.METODOS else "Acesso à funcionalidade"
+            RegistroAuditoria.objects.create(usuario=usuario, acao=acao,
                 objeto=request.path[:120], detalhes=json.dumps(detalhes, ensure_ascii=False))
         except Exception:
             logger.exception("Falha ao persistir auditoria da requisição.")
