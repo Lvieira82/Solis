@@ -16,7 +16,21 @@ class PolicialAdmin(admin.ModelAdmin):
 
 admin.site.register(Solicitacao)
 admin.site.register(Abono)
-admin.site.register(RegistroAuditoria)
+@admin.register(RegistroAuditoria)
+class RegistroAuditoriaAdmin(admin.ModelAdmin):
+    list_display = ("data_hora", "usuario", "acao", "objeto")
+    list_filter = ("acao", "data_hora")
+    search_fields = ("objeto", "detalhes", "usuario__username", "usuario__first_name", "usuario__last_name")
+    readonly_fields = ("usuario", "acao", "objeto", "data_hora", "detalhes")
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_change_permission(self, request, obj=None):
+        return False
+
+    def has_delete_permission(self, request, obj=None):
+        return False
 
 admin.site.register(TipoSolicitacao)
 
