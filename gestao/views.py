@@ -263,7 +263,16 @@ def _usuario_pode_analisar_unidade(usuario, unidade):
         return True
     if not unidade:
         return False
-    return unidade.responsavel_id == usuario.pk
+    atual = unidade
+    while atual:
+        if atual.responsavel_id == usuario.pk:
+            return True
+        # Responsável por uma seção também responde pelas unidades subordinadas.
+        if atual.superior_id:
+            atual = UnidadeOrganizacional.objects.filter(pk=atual.superior_id, ativa=True).first()
+        else:
+            atual = None
+    return False
 
 
 def _grupos_etapa(etapa):
