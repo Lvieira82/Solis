@@ -640,6 +640,71 @@ def consultar_auditoria(request):
     })
 
 
+
+@login_required
+def indicadores_tramitacao(request):
+    grupos = set(request.user.groups.values_list("name", flat=True))
+    if not (request.user.is_staff or request.user.is_superuser or grupos.intersection({"Administrador", "Comandante", "Subcomandante"})):
+        return HttpResponseForbidden("Acesso restrito ao Comando e aos gestores autorizados.")
+    from datetime import datetime
+    from collections import Counter
+    from django.db.models import F
+    inicio_txt = (request.GET.get("inicio") or "").strip()
+    fim_txt = (request.GET.get("fim") or "").strip()
+    inicio = datetime.strptime(inicio_txt, "%Y-%m-%d").date() if inicio_txt else None
+    fim = datetime.strptime(fim_txt, "%Y-%m-%d").date() if fim_txt else None
+    qs = Solicitacao.objects.select_related("solicitante").prefetch_related("tramitacao", "historico_etapas")
+    qa = Abono.objects.select_related("solicitante").prefetch_related("historico_etapas")
+    if inicio:
+        qs = qs.filter(data_criacao__date__gte=inicio)
+        qa = qa.filter(data_criacao__date__gte=inicio)
+    if fim:
+        qs = qs.filter(data_criacao__date__lte=fim)
+        qa = qa.filter(data_criacao__date__lte=fim)
+    itens = []
+    for obj in qs:
+        tr = getattr(obj, "tramitacao", None)
+        final = obj.etapa in ("concluida", "indeferida") or bool(tr and tr.status_aceite == "recusada")
+        hist = list(obj.historico_etapas.all())
+        fim_em = next((h.encerrado_em for h in reversed(hist) if h.encerrado_em), None)
+        itens.append({"solicitante": obj.solicitante, "indicado": tr.solicitado if tr else None, "criada": obj.data_criacao, "final": final, "fim": fim_em})
+    for obj in qa:
+        final = obj.etapa in ("concluida", "indeferida")
+        hist = list(obj.historico_etapas.all())
+        fim_em = next((h.encerrado_em for h in reversed(hist) if h.encerrado_em), None)
+        itens.append({"solicitante": obj.solicitante, "indicado": obj.nome_solicitado, "criada": obj.data_criacao, "final": final, "fim": fim_em})
+    fechados = [x for x in itens if x["final"] and x["fim"] and x["fim"] >= x["criada"]]
+    tempos = [(x["fim"] - x["criada"]).total_seconds()/3600 for x in fechados]
+    abertos = [x for x in itens if not x["final"]]
+    idades = [(timezone.now() - x["criada"]).total_seconds()/3600 for x in abertos]
+    solicitantes = Counter((x["solicitante"].pk, x["solicitante"].get_full_name() or x["solicitante"].get_username()) for x in itens)
+    indicados = Counter()
+    for x in itens:
+        if x["indicado"]:
+            indicado = x["indicado"]
+            chave = (indicado.pk, indicado.get_full_name() or indicado.get_username()) if hasattr(indicado, "get_username") else (None, str(indicado))
+            indicados[chave] += 1
+    histqs = HistoricoTramitacao.objects.filter(encerrado_em__isnull=False, encerrado_em__gte=F("iniciado_em"))
+    if inicio:
+        histqs = histqs.filter(iniciado_em__date__gte=inicio)
+    if fim:
+        histqs = histqs.filter(iniciado_em__date__lte=fim)
+    agrupado = {}
+    for h in histqs:
+        agrupado.setdefault(h.etapa, []).append((h.encerrado_em-h.iniciado_em).total_seconds()/3600)
+    etapas = [{"etapa": k, "quantidade": len(v), "media": sum(v)/len(v), "maximo": max(v)} for k,v in agrupado.items()]
+    etapas.sort(key=lambda x: x["media"], reverse=True)
+    return render(request, "gestao/indicadores_tramitacao.html", {
+        "total": len(itens), "pendentes": len(abertos), "concluidos": len(fechados),
+        "tempo_medio": sum(tempos)/len(tempos) if tempos else None,
+        "tempo_maximo": max(idades) if idades else None,
+        "ranking_solicitantes": solicitantes.most_common(10),
+        "ranking_indicados": indicados.most_common(10),
+        "tempos_etapas": etapas, "etapa_mais_dem_dem": etapas[0] if etapas else None,
+        "etapa_mais_rapida": etapas[-1] if etapas else None,
+        "inicio": inicio_txt, "fim": fim_txt, "cobertura_etapas": histqs.count(),
+    })
+
 @login_required
 def dashboard(request):
     minhas = Solicitacao.objects.filter(solicitante=request.user).order_by("-data_criacao")
