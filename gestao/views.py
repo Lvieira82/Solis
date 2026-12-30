@@ -482,12 +482,12 @@ def _enviar_email_resultado_final(destinatarios, assunto, protocolo, tipo, dados
         logger.warning("Solicitação %s finalizada sem destinatários de e-mail.", protocolo)
         return
     corpo = (
-        "Prezado(a),\\n\\n"
-        "A solicitação registrada no SOLIS recebeu decisão final.\\n\\n"
-        f"Protocolo: {protocolo}\\n"
-        f"Modalidade: {tipo}\\n"
-        f"Dados do serviço: {dados_servico}\\n"
-        f"Status final: {status_final}\\n\\n"
+        "Prezado(a),\n\n"
+        "A solicitação registrada no SOLIS recebeu decisão final.\n\n"
+        f"Protocolo: {protocolo}\n"
+        f"Modalidade: {tipo}\n"
+        f"Dados do serviço: {dados_servico}\n"
+        f"Status final: {status_final}\n\n"
         "Esta mensagem é uma comunicação automática do SOLIS – 95ª CIPM."
     )
     try:
@@ -906,10 +906,10 @@ def novo_abono(request):
         link = request.build_absolute_uri(reverse("aceitar_abono", args=[obj.token_aceite]))
         assunto = "Confirmação de participação em solicitação de abono – 95ª CIPM"
         corpo = (
-            f"Prezado(a) {obj.nome_solicitado},\\n\\n"
+            f"Prezado(a) {obj.nome_solicitado},\n\n"
             "Você foi indicado(a) em uma solicitação de abono de serviço. "
-            "Acesse o link individual abaixo para consultar os dados e registrar seu aceite:\\n\\n"
-            f"{link}\\n\\nEste link é individual. Em caso de divergência, não confirme o aceite."
+            "Acesse o link individual abaixo para consultar os dados e registrar seu aceite:\n\n"
+            f"{link}\n\nEste link é individual. Em caso de divergência, não confirme o aceite."
         )
         try:
             enviado = send_mail(assunto, corpo, None, [obj.email_solicitado], fail_silently=False)
@@ -1016,7 +1016,7 @@ def pdf_solicitacao(request, pk):
         else:
             etapa = texto_pdf(obj.get_etapa_display())
         descricao_original = texto_pdf(obj.descricao or "")
-        descricao = escape(descricao_original).replace("\\r\\n", "\\n").replace("\\r", "\\n").replace("\\n", "<br/>")
+        descricao = escape(descricao_original).replace("\\r\n", "\n").replace("\\r", "\n").replace("\n", "<br/>")
         anexos = ", ".join(texto_pdf(a.nome_original) for a in obj.anexos.all())
         anexos = escape(anexos or "Nenhum documento anexado.")
         data_solicitacao = timezone.localtime(obj.data_criacao).strftime("%d/%m/%Y")
