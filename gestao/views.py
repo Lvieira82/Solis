@@ -788,7 +788,7 @@ def decidir_solicitacao(request, pk):
                     dados_servico += f" | Serviço do policial indicado: {obj.data_servico_solicitado:%d/%m/%Y}"
                 transaction.on_commit(lambda: _enviar_email_resultado_final(
                     destinatarios,
-                    f"Resultado da permuta de serviço – Protocolo {obj.protocolo}",
+                    f"Resultado da solicitação: {obj.tipo} – Protocolo {obj.protocolo}",
                     obj.protocolo, obj.tipo, dados_servico, status_final,
                 ))
 
