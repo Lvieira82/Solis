@@ -445,7 +445,28 @@ def detalhe_carga_fixa(request, pk):
         messages.success(request, "Etapa registrada e solicitação encaminhada.")
         return redirect("detalhe_carga_fixa", pk=pk)
     policial_solicitante = Policial.objects.filter(user=obj.solicitante).first()
-    return render(request, "gestao/carga_fixa_detalhe.html", {"obj": obj, "policial_solicitante": policial_solicitante, "pode_atuar": admin or _usuario_responsavel_carga_fixa(request.user, obj.etapa), "papel": atribuicoes.get(obj.etapa)})
+    corset_perguntas = [
+        "Responde apuração de Roubo, Furto ou Extravio de Arma de Fogo?",
+        "Efetuou disparo de Arma de Fogo por Negligência, Imprudência ou Imperícia nos últimos 12 (doze) meses?",
+        "Esteve portando Arma de Fogo alcoolizado, embriagado ou sob efeito de entorpecente nos últimos 12 (doze) meses?",
+        "Foi considerado como responsável pela perda de armamento da PMBA?",
+        "Portou arma de fogo da PMBA em atividade extraprofissional?",
+        "Possui outro impedimento legal? Se SIM, especificar.",
+    ]
+    saa_perguntas = [
+        'Encontra-se no “MAU” Comportamento?',
+        "Encontra-se matriculado em Curso de Formação?",
+        "Possui Recomendação Médica de Proibição ou restrição ao uso de Arma de Fogo?",
+        "Possui outro impedimento legal (se SIM, especificar)?",
+    ]
+    return render(request, "gestao/carga_fixa_detalhe.html", {
+        "obj": obj,
+        "policial_solicitante": policial_solicitante,
+        "pode_atuar": admin or _usuario_responsavel_carga_fixa(request.user, obj.etapa),
+        "papel": atribuicoes.get(obj.etapa),
+        "corset_perguntas": corset_perguntas,
+        "saa_perguntas": saa_perguntas,
+    })
 
 
 @login_required
