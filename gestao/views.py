@@ -321,36 +321,43 @@ def nova_carga_fixa(request):
 
 
 def _usuario_responsavel_carga_fixa(usuario, etapa=None):
-    """Identifica o autorizador pela atribuição funcional, sem depender da lotação do solicitante."""
-    grupos = set(usuario.groups.values_list("name", flat=True))
-    if usuario.is_superuser or usuario.is_staff or "Administrador" in grupos:
+    """Autoriza chefias pelo grupo funcional ou pela unidade organizacional vinculada."""
+    grupos = {nome.strip().casefold() for nome in usuario.groups.values_list("name", flat=True)}
+    if usuario.is_superuser or usuario.is_staff or "administrador" in grupos:
         return True
+
     atribuicoes = {
-        "smp": {"SMP", "Chefe da SMP", "Chefe de SMP"},
-        "corset": {"CORSET", "Chefe da CORSET", "Chefe de CORSET"},
-        "saa": {"SSO/RH", "SSO", "SAA", "Chefe do SSO/RH", "Chefe da SSO/RH", "Chefe do SSO", "Chefe da SAA"},
-        "comandante": {"Comandante"},
+        "smp": {"smp", "chefe da smp", "chefe de smp"},
+        "corset": {"corset", "chefe da corset", "chefe de corset"},
+        "saa": {"sso/rh", "sso", "saa", "chefe do sso/rh", "chefe da sso/rh", "chefe do sso", "chefe da saa"},
+        "comandante": {"comandante"},
     }
     etapas = [etapa] if etapa else list(atribuicoes)
     for codigo in etapas:
         papeis = atribuicoes.get(codigo, set())
-        if not papeis:
-            continue
         if grupos.intersection(papeis):
             return True
-        if codigo == "comandante":
-            continue
-        if "Chefe de seção" not in grupos:
-            continue
+
+    # Compatibilidade com usuários cadastrados como "Chefe de seção":
+    # a unidade funcional SMP/CORSET/SSO-RH também identifica a atribuição.
+    if "chefe de seção".casefold() in grupos or "chefe de secao" in grupos:
         policial = Policial.objects.select_related("unidade_organizacional").filter(user=usuario).first()
         unidade = policial.unidade_organizacional if policial else None
         if not unidade:
             unidade = UnidadeOrganizacional.objects.filter(responsavel=usuario, ativa=True).first()
         if unidade and unidade.ativa:
-            sigla = (unidade.sigla or "").strip().casefold()
+            sigla = (unidade.sigla or "").strip().casefold().replace(" ", "")
             nome = (unidade.nome or "").strip().casefold()
-            if (sigla == codigo or sigla.startswith(codigo + "-") or nome.startswith(papel.casefold()) or (codigo == "saa" and sigla in {"sso", "sso/rh", "ssorh"})):
-                return True
+            aliases = {
+                "smp": {"smp", "seção de material bélico", "secao de material belico"},
+                "corset": {"corset"},
+                "saa": {"sso", "sso/rh", "ssorh", "saa", "seção de saúde", "secao de saude"},
+            }
+            for codigo in etapas:
+                if codigo == "comandante":
+                    continue
+                if sigla in aliases.get(codigo, set()) or any(alias in nome for alias in aliases.get(codigo, set())):
+                    return True
     return False
 
 
