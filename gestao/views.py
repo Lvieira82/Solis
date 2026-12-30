@@ -354,7 +354,6 @@ def detalhe_carga_fixa(request, pk):
         return redirect("detalhe_carga_fixa", pk=pk)
     return render(request, "gestao/carga_fixa_detalhe.html", {"obj": obj, "pode_atuar": admin or atribuicoes.get(obj.etapa) in grupos, "papel": atribuicoes.get(obj.etapa)})
 
-\n
 
 def analisar_solicitacoes(request):
     grupos = set(request.user.groups.values_list("name", flat=True))
