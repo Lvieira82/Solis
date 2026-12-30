@@ -17,7 +17,7 @@ from django.contrib.auth.tokens import default_token_generator
 from django.utils.encoding import force_bytes
 from django.utils.http import urlsafe_base64_encode
 from django.contrib.auth.decorators import login_required
-from django.core.mail import send_mail
+from django.core.mail import send_mail, EmailMessage
 from django.http import HttpResponse, HttpResponseForbidden, FileResponse, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
@@ -396,6 +396,7 @@ def analisar_solicitacoes(request):
         ("comandante", {"Comandante"}),
     ] if grupos.intersection(nomes)]
     administrador = request.user.is_superuser or "Administrador" in grupos
+    comandante = "Comandante" in grupos
     if administrador:
         etapas = ["spo", "subcomandante", "comandante"]
     if not etapas:
@@ -406,22 +407,26 @@ def analisar_solicitacoes(request):
     # definitivamente a tramitação e remove o processo das filas de todos.
     etapas_ativas = ("spo", "subcomandante", "comandante")
     etapas_visiveis = [etapa for etapa in etapas if etapa in etapas_ativas]
+    if comandante or administrador:
+        etapas_visiveis = list(etapas_ativas)
     pendentes = (
         Solicitacao.objects.filter(etapa__in=etapas_visiveis)
         .select_related("solicitante", "unidade_origem")
         .order_by("data_criacao")
         .exclude(etapa__in=("concluida", "indeferida"))
-        .exclude(tramitacao__status_aceite="aguardando")
         .exclude(tramitacao__status_aceite="recusada")
     )
+    abonos_filtro = {"etapa__in": etapas_visiveis}
+    if not (comandante or administrador):
+        abonos_filtro["aceito_em__isnull"] = False
     abonos_pendentes = (
-        Abono.objects.filter(etapa__in=etapas_visiveis, aceito_em__isnull=False)
+        Abono.objects.filter(**abonos_filtro)
         .exclude(etapa__in=("concluida", "indeferida"))
         .select_related("solicitante", "unidade_origem")
         .order_by("data_criacao")
     )
 
-    if "spo" in etapas and not administrador:
+    if "spo" in etapas and not administrador and not comandante:
         policial_chefe = Policial.objects.select_related("unidade_organizacional").filter(user=request.user).first()
         unidade_funcional = policial_chefe.unidade_organizacional if policial_chefe else None
         unidades_chefiadas = list(
@@ -471,10 +476,10 @@ def detalhe_abono(request, pk):
     unidade = obj.unidade_origem
     etapas_grupos = {"spo": {"Chefe de seção", "Chefe de pelotão"}, "subcomandante": {"Subcomandante"}, "comandante": {"Comandante"}}
     grupos = set(request.user.groups.values_list("name", flat=True))
-    pode = obj.etapa in etapas_grupos and (
+    pode = ("Comandante" in grupos and obj.etapa in ("spo", "subcomandante", "comandante") and bool(obj.aceito_em)) or (obj.etapa in etapas_grupos and (
         bool(grupos.intersection(etapas_grupos[obj.etapa])) if obj.etapa != "spo"
         else _usuario_pode_analisar_unidade(request.user, unidade)
-    )
+    ))
     if not (pode or request.user.is_staff or obj.solicitante_id == request.user.pk):
         return HttpResponseForbidden("Acesso não autorizado.")
     return render(request, "gestao/detalhe_abono.html", {"obj": obj, "pode_analisar": pode})
@@ -639,7 +644,21 @@ def pdf_abono(request, pk):
     return response
 
 
-def _enviar_email_resultado_final(destinatarios, assunto, protocolo, tipo, dados_servico, status_final):
+def _gerar_pdf_email(obj, tipo_documento):
+    """Gera PDF oficial internamente para anexar à comunicação final."""
+    from django.test import RequestFactory
+    request = RequestFactory().get("/")
+    request.user = obj.solicitante
+    resposta = pdf_solicitacao(request, obj.pk) if tipo_documento == "solicitacao" else pdf_abono(request, obj.pk)
+    if getattr(resposta, "status_code", 500) != 200:
+        raise RuntimeError("Falha ao gerar PDF do protocolo " + str(obj.protocolo))
+    conteudo = getattr(resposta, "content", b"")
+    if not conteudo.startswith(b"%PDF-"):
+        raise RuntimeError("PDF inválido para o protocolo " + str(obj.protocolo))
+    return conteudo
+
+
+def _enviar_email_resultado_final(destinatarios, assunto, protocolo, tipo, dados_servico, status_final, pdf_bytes=None):
     """Notifica as partes envolvidas quando uma solicitação recebe decisão final."""
     emails = sorted({(email or "").strip() for email in destinatarios if (email or "").strip()})
     if not emails:
@@ -655,7 +674,11 @@ def _enviar_email_resultado_final(destinatarios, assunto, protocolo, tipo, dados
         "Esta mensagem é uma comunicação automática do SOLIS – 95ª CIPM."
     )
     try:
-        enviados = send_mail(assunto, corpo, None, emails, fail_silently=False)
+        mensagem = EmailMessage(assunto, corpo, None, emails)
+        if pdf_bytes:
+            nome_arquivo = "SOLIS_" + str(protocolo).replace(".", "_") + ".pdf"
+            mensagem.attach(nome_arquivo, pdf_bytes, "application/pdf")
+        enviados = mensagem.send(fail_silently=False)
         if enviados != len(emails):
             logger.warning("Notificação final do protocolo %s: %s de %s destinatários enviados.", protocolo, enviados, len(emails))
     except Exception:
@@ -672,13 +695,16 @@ def decidir_abono(request, pk):
     with transaction.atomic():
         obj = get_object_or_404(Abono.objects.select_for_update(of=("self",)).select_related("unidade_origem"), pk=pk)
         etapa = obj.etapa
+        grupos = set(request.user.groups.values_list("name", flat=True))
+        decisor_comandante = "Comandante" in grupos
         if etapa not in ("spo", "subcomandante", "comandante"):
             messages.error(request, "Processo encerrado. Nenhuma nova tramitação ou decisão é permitida.")
             return redirect("detalhe_abono", pk=pk)
         if not obj.aceito_em:
             return HttpResponseForbidden("Abono ainda não aceito ou fora de etapa de análise.")
-        grupos = set(request.user.groups.values_list("name", flat=True))
-        if etapa == "spo":
+        if decisor_comandante:
+            autorizado = True
+        elif etapa == "spo":
             autorizado = _usuario_pode_analisar_unidade(request.user, obj.unidade_origem)
         else:
             autorizado = bool(grupos.intersection(_grupos_etapa(etapa)))
@@ -689,7 +715,10 @@ def decidir_abono(request, pk):
         if decisao not in ("autorizar", "negar") or not parecer:
             messages.error(request, "Informe a decisão e o parecer.")
             return redirect("detalhe_abono", pk=pk)
-        if etapa == "spo":
+        if decisor_comandante:
+            obj.decisao_comandante = ("DEFERIDO: " if decisao == "autorizar" else "INDEFERIDO: ") + parecer
+            proxima = "concluida"
+        elif etapa == "spo":
             obj.parecer_chefe = parecer
             proxima = "subcomandante"
         elif etapa == "subcomandante":
@@ -711,15 +740,18 @@ def decidir_abono(request, pk):
             objeto=f"Abono {obj.protocolo}",
             detalhes=f"Etapa {etapa}; decisão {decisao}; parecer: {parecer}",
         )
-        status_final = "INDEFERIDA" if decisao == "negar" else ("DEFERIDA" if etapa == "comandante" else None)
+        status_final = "INDEFERIDA" if decisao == "negar" else ("DEFERIDA" if decisor_comandante or etapa == "comandante" else None)
         if status_final:
             destinatarios = [obj.solicitante.email, obj.email_solicitado]
             dados_servico = f"Data: {obj.data_servico:%d/%m/%Y}; descrição: {obj.dados_servico}" if obj.data_servico else obj.dados_servico
-            _enviar_email_resultado_final(
-                destinatarios,
-                f"Resultado do abono de serviço – Protocolo {obj.protocolo}",
-                obj.protocolo, obj.get_tipo_display(), dados_servico, status_final,
-            )
+            abono_id = obj.pk
+            protocolo = obj.protocolo
+            tipo = obj.get_tipo_display()
+            assunto = f"Resultado do abono de serviço – Protocolo {protocolo}"
+            transaction.on_commit(lambda: _enviar_email_resultado_final(
+                destinatarios, assunto, protocolo, tipo, dados_servico, status_final,
+                _gerar_pdf_email(Abono.objects.select_related("solicitante").get(pk=abono_id), "abono"),
+            ))
     messages.success(request, "Parecer registrado e encaminhado à próxima autoridade." if decisao == "autorizar" and etapa != "comandante" else ("Abono deferido pelo Comandante." if decisao == "autorizar" else "Abono indeferido."))
     return redirect("analisar_solicitacoes")
 
@@ -747,18 +779,25 @@ def decidir_solicitacao(request, pk):
                 pk=pk,
             )
             etapa = obj.etapa
+            grupos = set(request.user.groups.values_list("name", flat=True))
+            decisor_comandante = "Comandante" in grupos
             if etapa not in ("spo", "subcomandante", "comandante"):
                 messages.error(request, "Processo encerrado. Nenhuma nova tramitação ou decisão é permitida.")
                 return redirect("detalhe_solicitacao", pk=pk)
-            grupos = set(request.user.groups.values_list("name", flat=True))
-            autorizado = (
+            autorizado = decisor_comandante or (
                 _usuario_pode_analisar_unidade(request.user, obj.unidade_origem)
                 if etapa == "spo" else bool(grupos.intersection(_grupos_etapa(etapa)))
             )
+            tramitacao_atual = TramitacaoSolicitacao.objects.filter(solicitacao=obj).first()
+            if decisor_comandante and tramitacao_atual and tramitacao_atual.exige_aceite and tramitacao_atual.status_aceite != "aceita":
+                return HttpResponseForbidden("A decisão do Comandante ficará disponível após o aceite do policial indicado.")
             if not autorizado:
                 return HttpResponseForbidden("Você não pode analisar esta etapa.")
 
-            if etapa == "spo":
+            if decisor_comandante:
+                obj.decisao_comandante = ("DEFERIDO: " if decisao == "autorizar" else "INDEFERIDO: ") + parecer
+                proxima = "concluida"
+            elif etapa == "spo":
                 obj.parecer_spo = parecer
                 proxima = "subcomandante"
             elif etapa == "subcomandante":
@@ -773,7 +812,9 @@ def decidir_solicitacao(request, pk):
 
             obj.etapa = proxima if decisao == "autorizar" else "indeferida"
             campos = ["etapa"]
-            if etapa == "spo":
+            if decisor_comandante or etapa == "comandante":
+                campos.append("decisao_comandante")
+            elif etapa == "spo":
                 campos.append("parecer_spo")
             elif etapa == "subcomandante":
                 campos.append("parecer_subcomandante")
@@ -797,7 +838,7 @@ def decidir_solicitacao(request, pk):
                 detalhes=f"Etapa: {etapa}; decisão: {decisao}; parecer: {parecer}",
             )
 
-            status_final = "INDEFERIDA" if decisao == "negar" else ("DEFERIDA" if etapa == "comandante" else None)
+            status_final = "INDEFERIDA" if decisao == "negar" else ("DEFERIDA" if decisor_comandante or etapa == "comandante" else None)
             if status_final:
                 tramitacao = TramitacaoSolicitacao.objects.select_related("solicitado").filter(solicitacao=obj).first()
                 destinatarios = [obj.solicitante.email if obj.solicitante else None]
@@ -812,6 +853,7 @@ def decidir_solicitacao(request, pk):
                     destinatarios,
                     f"Resultado da solicitação: {obj.tipo} – Protocolo {obj.protocolo}",
                     obj.protocolo, obj.tipo, dados_servico, status_final,
+                    _gerar_pdf_email(Solicitacao.objects.select_related("solicitante").get(pk=obj.pk), "solicitacao"),
                 ))
 
         if decisao == "negar":
@@ -1259,10 +1301,11 @@ def detalhe_solicitacao(request, pk):
         "subcomandante": {"Subcomandante"},
         "comandante": {"Comandante"},
     }
-    pode_analisar = obj.etapa in etapa_grupos and (
+    aceite_ok = not (tramitacao and tramitacao.exige_aceite) or tramitacao.status_aceite == "aceita"
+    pode_analisar = ("Comandante" in grupos and obj.etapa in ("spo", "subcomandante", "comandante") and aceite_ok) or (obj.etapa in etapa_grupos and (
         _usuario_pode_analisar_unidade(request.user, obj.unidade_origem)
         if obj.etapa == "spo" else bool(grupos.intersection(etapa_grupos[obj.etapa]))
-    )
+    ))
     participa = obj.solicitante_id == request.user.pk or request.user.is_staff or (tramitacao and tramitacao.solicitado_id == request.user.pk) or pode_analisar
     if not participa:
         return HttpResponseForbidden("Acesso não autorizado.")
