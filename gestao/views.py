@@ -368,6 +368,7 @@ def detalhe_carga_fixa(request, pk):
     return render(request, "gestao/carga_fixa_detalhe.html", {"obj": obj, "pode_atuar": admin or atribuicoes.get(obj.etapa) in grupos, "papel": atribuicoes.get(obj.etapa)})
 
 
+@login_required
 def analisar_solicitacoes(request):
     grupos = set(request.user.groups.values_list("name", flat=True))
     etapas = [etapa for etapa, nomes in [
@@ -375,16 +376,55 @@ def analisar_solicitacoes(request):
         ("subcomandante", {"Subcomandante"}),
         ("comandante", {"Comandante"}),
     ] if grupos.intersection(nomes)]
-    if request.user.is_superuser or request.user.groups.filter(name="Administrador").exists():
+    administrador = request.user.is_superuser or "Administrador" in grupos
+    if administrador:
         etapas = ["spo", "subcomandante", "comandante"]
     if not etapas:
         return HttpResponseForbidden("Seu perfil não possui atribuição para analisar solicitações.")
-    pendentes = Solicitacao.objects.filter(etapa__in=etapas).select_related("solicitante", "unidade_origem").order_by("data_criacao").exclude(tramitacao__status_aceite="aguardando").exclude(tramitacao__status_aceite="recusada")
-    abonos_pendentes = Abono.objects.filter(etapa__in=etapas, aceito_em__isnull=False).select_related("solicitante", "unidade_origem").order_by("data_criacao")
-    if "spo" in etapas and not (request.user.is_superuser or request.user.groups.filter(name="Administrador").exists()):
-        unidades_ids = UnidadeOrganizacional.objects.filter(responsavel=request.user).values_list("id", flat=True)
+
+    pendentes = (
+        Solicitacao.objects.filter(etapa__in=etapas)
+        .select_related("solicitante", "unidade_origem")
+        .order_by("data_criacao")
+        .exclude(tramitacao__status_aceite="aguardando")
+        .exclude(tramitacao__status_aceite="recusada")
+    )
+    abonos_pendentes = (
+        Abono.objects.filter(etapa__in=etapas, aceito_em__isnull=False)
+        .select_related("solicitante", "unidade_origem")
+        .order_by("data_criacao")
+    )
+
+    if "spo" in etapas and not administrador:
+        unidades_chefiadas = list(
+            UnidadeOrganizacional.objects.filter(responsavel=request.user, ativa=True)
+            .values("id", "tipo")
+        )
+        unidades_ids = {unidade["id"] for unidade in unidades_chefiadas}
+
+        # O chefe de uma seção (ex.: SPO) também analisa solicitações
+        # originadas nos pelotões subordinados a essa seção. O chefe de
+        # pelotão continua restrito ao próprio pelotão.
+        secoes_ids = {
+            unidade["id"] for unidade in unidades_chefiadas
+            if unidade["tipo"] == "secao"
+        }
+        if secoes_ids:
+            hierarquia = list(
+                UnidadeOrganizacional.objects.filter(ativa=True)
+                .values_list("id", "superior_id")
+            )
+            alterado = True
+            while alterado:
+                alterado = False
+                for unidade_id, superior_id in hierarquia:
+                    if superior_id in unidades_ids and unidade_id not in unidades_ids:
+                        unidades_ids.add(unidade_id)
+                        alterado = True
+
         pendentes = pendentes.filter(unidade_origem_id__in=unidades_ids)
         abonos_pendentes = abonos_pendentes.filter(unidade_origem_id__in=unidades_ids)
+
     total = pendentes.count() + abonos_pendentes.count()
     return render(request, "gestao/analisar_solicitacoes.html", {
         "solicitacoes_pendentes": pendentes,
