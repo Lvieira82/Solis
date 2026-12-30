@@ -525,6 +525,7 @@ def consultar_auditoria(request):
     })
 
 
+@login_required
 def dashboard(request):
     minhas = Solicitacao.objects.filter(solicitante=request.user).order_by("-data_criacao")
     abonos = Abono.objects.filter(solicitante=request.user).order_by("-data_criacao")
