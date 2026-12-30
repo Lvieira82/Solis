@@ -557,63 +557,95 @@ def decidir_abono(request, pk):
 def decidir_solicitacao(request, pk):
     if request.method != "POST":
         return HttpResponseForbidden("Ação não permitida.")
-    obj = get_object_or_404(Solicitacao, pk=pk)
-    etapa = obj.etapa
-    grupos = set(request.user.groups.values_list("name", flat=True))
-    autorizado = (
-        _usuario_pode_analisar_unidade(request.user, obj.unidade_origem)
-        if etapa == "spo" else bool(grupos.intersection(_grupos_etapa(etapa)))
-    )
-    if not autorizado:
-        return HttpResponseForbidden("Você não pode analisar esta etapa.")
-    decisao = request.POST.get("decisao", "").strip()
-    parecer = request.POST.get("parecer", "").strip()
+
+    decisao = (request.POST.get("decisao") or "").strip().lower()
+    parecer = (request.POST.get("parecer") or "").strip()
     if decisao not in ("autorizar", "negar") or not parecer:
         messages.error(request, "Selecione autorizar ou negar e informe o parecer.")
         return redirect("detalhe_solicitacao", pk=pk)
-    with transaction.atomic():
-        obj = Solicitacao.objects.select_for_update().get(pk=pk)
-        if obj.etapa != etapa:
-            messages.error(request, "Esta solicitação já foi movimentada por outra autoridade.")
-            return redirect("detalhe_solicitacao", pk=pk)
-        if etapa == "spo":
-            obj.parecer_spo = parecer
-            obj.etapa = "subcomandante" if decisao == "autorizar" else "indeferida"
-        elif etapa == "subcomandante":
-            obj.parecer_subcomandante = parecer
-            obj.etapa = "comandante" if decisao == "autorizar" else "indeferida"
-        elif etapa == "comandante":
-            obj.decisao_comandante = ("DEFERIDO: " if decisao == "autorizar" else "INDEFERIDO: ") + parecer
-            obj.etapa = "concluida" if decisao == "autorizar" else "indeferida"
-        else:
-            messages.error(request, "Etapa inválida ou já concluída.")
-            return redirect("detalhe_solicitacao", pk=pk)
-        obj.save(update_fields=["parecer_spo", "parecer_subcomandante", "decisao_comandante", "etapa"])
-        RegistroAuditoria.objects.create(
-            usuario=request.user,
-            acao="Análise de solicitação",
-            objeto=obj.protocolo,
-            detalhes=f"Etapa: {etapa}; decisão: {decisao}; parecer: {parecer}",
-        )
-        status_final = "INDEFERIDA" if decisao == "negar" else ("DEFERIDA" if etapa == "comandante" else None)
-        if status_final:
-            tramitacao = TramitacaoSolicitacao.objects.select_related("solicitado").filter(solicitacao=obj).first()
-            destinatarios = [obj.solicitante.email, tramitacao.solicitado.email if tramitacao and tramitacao.solicitado else None]
-            dados_servico = obj.descricao or "Dados do serviço não informados."
-            if obj.data_servico_solicitante or obj.data_servico_solicitado:
-                dados_servico += (
-                    f" | Serviço do solicitante: {obj.data_servico_solicitante:%d/%m/%Y}" if obj.data_servico_solicitante else ""
-                )
-                dados_servico += (
-                    f" | Serviço do policial indicado: {obj.data_servico_solicitado:%d/%m/%Y}" if obj.data_servico_solicitado else ""
-                )
-            _enviar_email_resultado_final(
-                destinatarios,
-                f"Resultado da permuta de serviço – Protocolo {obj.protocolo}",
-                obj.protocolo, obj.tipo, dados_servico, status_final,
+
+    try:
+        with transaction.atomic():
+            obj = get_object_or_404(
+                Solicitacao.objects.select_for_update().select_related("solicitante", "unidade_origem"),
+                pk=pk,
             )
-    messages.success(request, "Parecer registrado. Solicitação encaminhada à próxima autoridade." if decisao == "autorizar" and etapa != "comandante" else ("Solicitação deferida pelo Comandante." if decisao == "autorizar" else "Solicitação indeferida."))
-    return redirect("analisar_solicitacoes")
+            etapa = obj.etapa
+            grupos = set(request.user.groups.values_list("name", flat=True))
+            autorizado = (
+                _usuario_pode_analisar_unidade(request.user, obj.unidade_origem)
+                if etapa == "spo" else bool(grupos.intersection(_grupos_etapa(etapa)))
+            )
+            if not autorizado:
+                return HttpResponseForbidden("Você não pode analisar esta etapa.")
+
+            if etapa == "spo":
+                obj.parecer_spo = parecer
+                proxima = "subcomandante"
+            elif etapa == "subcomandante":
+                obj.parecer_subcomandante = parecer
+                proxima = "comandante"
+            elif etapa == "comandante":
+                obj.decisao_comandante = ("DEFERIDO: " if decisao == "autorizar" else "INDEFERIDO: ") + parecer
+                proxima = "concluida"
+            else:
+                messages.error(request, "Esta solicitação já foi concluída ou não está em etapa de decisão.")
+                return redirect("detalhe_solicitacao", pk=pk)
+
+            obj.etapa = proxima if decisao == "autorizar" else "indeferida"
+            campos = ["etapa"]
+            if etapa == "spo":
+                campos.append("parecer_spo")
+            elif etapa == "subcomandante":
+                campos.append("parecer_subcomandante")
+            else:
+                campos.append("decisao_comandante")
+            obj.save(update_fields=campos)
+
+            agora = timezone.now()
+            HistoricoTramitacao.objects.create(
+                solicitacao=obj,
+                etapa=etapa,
+                unidade=obj.unidade_origem,
+                responsavel=request.user,
+                resultado=decisao,
+                encerrado_em=agora,
+            )
+            RegistroAuditoria.objects.create(
+                usuario=request.user,
+                acao="Análise de solicitação",
+                objeto=str(obj.protocolo),
+                detalhes=f"Etapa: {etapa}; decisão: {decisao}; parecer: {parecer}",
+            )
+
+            status_final = "INDEFERIDA" if decisao == "negar" else ("DEFERIDA" if etapa == "comandante" else None)
+            if status_final:
+                tramitacao = TramitacaoSolicitacao.objects.select_related("solicitado").filter(solicitacao=obj).first()
+                destinatarios = [obj.solicitante.email if obj.solicitante else None]
+                if tramitacao and tramitacao.solicitado:
+                    destinatarios.append(tramitacao.solicitado.email)
+                dados_servico = obj.descricao or "Dados do serviço não informados."
+                if obj.data_servico_solicitante:
+                    dados_servico += f" | Serviço do solicitante: {obj.data_servico_solicitante:%d/%m/%Y}"
+                if obj.data_servico_solicitado:
+                    dados_servico += f" | Serviço do policial indicado: {obj.data_servico_solicitado:%d/%m/%Y}"
+                transaction.on_commit(lambda: _enviar_email_resultado_final(
+                    destinatarios,
+                    f"Resultado da permuta de serviço – Protocolo {obj.protocolo}",
+                    obj.protocolo, obj.tipo, dados_servico, status_final,
+                ))
+
+        if decisao == "negar":
+            messages.success(request, "Solicitação indeferida e decisão registrada.")
+        elif etapa == "comandante":
+            messages.success(request, "Decisão final do Comandante registrada. Solicitação deferida.")
+        else:
+            messages.success(request, "Parecer registrado e solicitação encaminhada à próxima autoridade.")
+        return redirect("analisar_solicitacoes")
+    except Exception:
+        logger.exception("Erro ao registrar decisão da solicitação %s pelo usuário %s", pk, request.user.pk)
+        messages.error(request, "Não foi possível registrar a decisão. A equipe técnica foi notificada pelo log do sistema.")
+        return redirect("detalhe_solicitacao", pk=pk)
 
 
 @login_required
