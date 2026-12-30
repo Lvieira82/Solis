@@ -3,8 +3,10 @@
 <a class="back" href="{% url 'dashboard' %}">← Voltar ao painel</a>
 <div class="page-heading"><h1>Nova solicitação</h1></div>
 <section class="panel">
+{% if messages %}{% for message in messages %}<div class="alert {{ message.tags }}" role="alert" style="display:block;margin-bottom:14px;padding:12px;border-radius:8px">{{ message }}</div>{% endfor %}{% endif %}
+{% if form.errors %}<div class="alert alert-error" role="alert" style="display:block;margin-bottom:14px;padding:12px;border-radius:8px"><strong>Não foi possível protocolar:</strong>{{ form.errors }}</div>{% endif %}
 {% if form.errors %}<div class="alert alert-error"><strong>Não foi possível protocolar. Confira:</strong>{{ form.errors }}</div>{% endif %}
-<form method="post" enctype="multipart/form-data">{% csrf_token %}
+<form id="form-solicitacao" method="post" enctype="multipart/form-data">{% csrf_token %}<div id="erro-envio" class="alert alert-error" role="alert" hidden style="margin-bottom:14px;padding:12px;border-radius:8px"></div>
 <label>Tipo de solicitação{{ form.tipo }}</label>
 <div id="campos-abono" hidden class="panel" style="margin-top:16px;padding:16px;background:#f8f6f2">
 <h3 style="margin-top:0">Dados do abono</h3>
@@ -57,6 +59,19 @@ document.addEventListener("DOMContentLoaded",function(){
   }catch(e){retorno.textContent="Falha na consulta. Tente novamente.";ultima="";}
  }
  tipo.addEventListener("change",atualizar);atualizar();matAbono.addEventListener("change",buscarAbono);matAbono.addEventListener("blur",buscarAbono);
+ const formulario=document.getElementById("form-solicitacao"),erroEnvio=document.getElementById("erro-envio");
+ formulario.addEventListener("submit",function(event){
+  erroEnvio.hidden=true;erroEnvio.textContent="";
+  if((tipo.value||"").toLowerCase()!=="abono de serviço")return;
+  const pendencias=[];
+  if(!modalAbono.value)pendencias.push("selecione a modalidade do abono");
+  if(!matAbono.value.trim())pendencias.push("informe a matrícula do policial indicado");
+  if(!dataAbono.value)pendencias.push("informe a data do serviço");
+  if(!dadosAbono.value.trim())pendencias.push("informe os dados do serviço e o motivo");
+  if(!emailAbono.value.trim())pendencias.push("aguarde a localização do policial e confirme se o e-mail foi carregado");
+  if(pendencias.length){event.preventDefault();erroEnvio.textContent="Não foi possível enviar: "+pendencias.join("; ")+".";
+   erroEnvio.hidden=false;erroEnvio.scrollIntoView({behavior:"smooth",block:"center"});}
+ });
  matricula.addEventListener("input",()=>{clearTimeout(timer);ultima="";id.value="";timer=setTimeout(buscar,350);});
  matricula.addEventListener("change",buscar);matricula.addEventListener("blur",buscar);
 });
