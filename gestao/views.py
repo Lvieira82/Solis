@@ -847,7 +847,7 @@ def _salvar_usuario(request, usuario=None):
                 usuario=request.user,
                 acao="Cadastro/edição de usuário",
                 objeto=matricula,
-                detalhes=f"Nível: {nivel}; Pelotão: {pelotao.zfill(2)}; Seção: {unidade_organizacional or \"Não informada\"}",
+                detalhes=f"Nível: {nivel}; Pelotão: {pelotao.zfill(2)}; Seção: {unidade_organizacional or 'Não informada'}",
             )
 
             if not editando:
@@ -907,6 +907,7 @@ def _salvar_usuario(request, usuario=None):
         "posto_graduacao": getattr(policial, "posto_graduacao", ""),
         "unidade": getattr(policial, "unidade", "95ª CIPM"),
         "telefone": getattr(policial, "telefone", ""),
+        "unidade_organizacional": getattr(policial, "unidade_organizacional_id", "") or "",
     }
     return render(
         request,
@@ -917,6 +918,7 @@ def _salvar_usuario(request, usuario=None):
             "postos": ["AL SD", "SD", "CB", "SGT", "SUBTEN", "AL OF", "ASP", "TEN", "CAP", "MAJ", "TEN CEL", "CEL"],
             "nivel_atual": _usuario_nivel(usuario) if usuario else "Policial",
             "editando": editando,
+            "unidades_organizacionais": UnidadeOrganizacional.objects.filter(ativa=True).select_related("superior").order_by("superior__nome", "nome"),
         },
     )
 
