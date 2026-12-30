@@ -23,7 +23,7 @@ from django.urls import reverse
 from django.utils.http import url_has_allowed_host_and_scheme
 from django.utils import timezone
 from .forms import SolicitacaoForm, AbonoForm
-from .models import Solicitacao, Abono, Policial, PerfilUsuario, RegistroAuditoria, TipoSolicitacao, CodigoRecuperacaoSenha, AnexoSolicitacao, TramitacaoSolicitacao, CodigoAssinatura, AssinaturaEletronica, ConcessaoDispensa, CreditoDispensa, EscalaServico, EscalaPolicial, UtilizacaoDispensa, ImportacaoEscala, CodigoJornada, UnidadeOrganizacional
+from .models import RegistroExclusao, Solicitacao, Abono, Policial, PerfilUsuario, RegistroAuditoria, TipoSolicitacao, CodigoRecuperacaoSenha, AnexoSolicitacao, TramitacaoSolicitacao, CodigoAssinatura, AssinaturaEletronica, ConcessaoDispensa, CreditoDispensa, EscalaServico, EscalaPolicial, UtilizacaoDispensa, ImportacaoEscala, CodigoJornada, UnidadeOrganizacional
 from .notifications import enviar_whatsapp_modelo
 
 def login_view(request):
@@ -1111,6 +1111,19 @@ def excluir_solicitacao(request, pk):
         return HttpResponseForbidden("Ação não permitida.")
     obj = get_object_or_404(Solicitacao, pk=pk)
     protocolo = str(obj.protocolo)
+    resumo = {
+        "protocolo": protocolo,
+        "tipo": obj.tipo,
+        "solicitante": obj.solicitante.get_full_name() or obj.solicitante.get_username(),
+        "solicitante_id": obj.solicitante_id,
+        "descricao": obj.descricao,
+        "etapa": obj.get_etapa_display(),
+        "data_criacao": obj.data_criacao.isoformat() if obj.data_criacao else None,
+        "parecer_spo": obj.parecer_spo,
+        "parecer_subcomandante": obj.parecer_subcomandante,
+        "decisao_comandante": obj.decisao_comandante,
+    }
+    motivo = (request.POST.get("motivo") or "").strip()
     try:
         obj.delete()
     except ProtectedError:
@@ -1121,8 +1134,16 @@ def excluir_solicitacao(request, pk):
             "que precisam ser preservados, como assinaturas eletrônicas."
         )
         return redirect("admin_cadastros")
+    RegistroExclusao.objects.create(
+        tipo_registro="Solicitacao",
+        identificador=protocolo,
+        resumo=resumo,
+        motivo=motivo,
+        usuario=request.user,
+    )
     RegistroAuditoria.objects.create(
-        usuario=request.user, acao="Exclusão de solicitação", objeto=protocolo
+        usuario=request.user, acao="Exclusão de solicitação", objeto=protocolo,
+        detalhes=f"Exclusão autorizada. Motivo: {motivo or 'Não informado'}. Snapshot preservado em RegistroExclusao."
     )
     messages.success(request, f"Solicitação {protocolo} excluída.")
     return redirect("admin_cadastros")
