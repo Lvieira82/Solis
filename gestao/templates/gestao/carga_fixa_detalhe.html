@@ -1,35 +1,78 @@
-{% extends 'gestao/base.html' %}{% block content %}
+{% extends 'gestao/base.html' %}
+{% block content %}
+<style>
+.cf-sheet{max-width:1050px;margin:0 auto;background:#fff;border:1px solid #c9c9c9}
+.cf-head{text-align:center;padding:12px;border-bottom:1px solid #bbb;font-weight:700;letter-spacing:.03em}
+.cf-ident{display:grid;grid-template-columns:1fr 1fr;border-bottom:1px solid #bbb}
+.cf-ident div{padding:9px 14px;border-right:1px solid #ddd}
+.cf-ident div:nth-child(2n){border-right:0}
+.cf-title{text-align:center;font-weight:700;background:#f4f2ef;padding:10px;border-bottom:1px solid #bbb}
+.cf-body{padding:18px}
+.cf-grid{display:grid;grid-template-columns:1fr 1fr;gap:0;border:1px solid #bbb}
+.cf-section{padding:14px;border-right:1px solid #bbb;min-width:0}
+.cf-section:last-child{border-right:0}
+.cf-section h3{text-align:center;margin:0 0 5px;font-size:1rem}
+.cf-portaria{text-align:center;font-size:.85rem;color:#555;margin:0 0 14px}
+.cf-question{padding:10px 0;border-top:1px solid #ddd}
+.cf-question p{margin:0 0 7px;font-weight:600}
+.cf-options{display:flex;gap:20px;flex-wrap:wrap}
+.cf-options label{display:inline-flex;align-items:center;gap:6px;font-weight:500}
+.cf-options input{width:auto}
+.cf-sheet .field{width:100%;margin-top:6px}
+.cf-sign{margin-top:22px;padding-top:12px;border-top:1px solid #999;text-align:center;font-weight:600}
+.cf-muted{color:#666;font-size:.9rem}
+.cf-summary{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:14px}
+.cf-summary div{padding:9px;background:#faf9f7;border:1px solid #e5e1dc}
+@media(max-width:700px){.cf-ident,.cf-grid,.cf-summary{grid-template-columns:1fr}.cf-section{border-right:0;border-bottom:1px solid #bbb}.cf-section:last-child{border-bottom:0}}
+</style>
 <a class="back" href="{% url 'minhas_cargas_fixas' %}">← Voltar às solicitações</a>
-<div class="page-heading"><h1>Carga fixa de material bélico</h1><p class="muted">Protocolo {{ obj.protocolo }} · {{ obj.get_etapa_display }}</p></div>
-<section class="panel">
-<p><b>Solicitante:</b> {{ obj.solicitante.get_full_name|default:obj.solicitante.username }}</p>
-<p><b>Justificativa:</b> {{ obj.descricao|default:"Não informada" }}</p>
-<h2>Itens solicitados</h2>
-<div class="table-wrap"><table><thead><tr><th>Material</th><th>Quantidade</th></tr></thead><tbody>{% for item in obj.itens %}<tr><td>{{ item.material }}</td><td>{{ item.quantidade }}</td></tr>{% endfor %}</tbody></table></div>
-{% if obj.parecer_smp %}<p><b>Parecer SMP:</b> {{ obj.parecer_smp }} (disponibilidade: {{ obj.disponibilidade_smp|upper }})</p>{% endif %}
-{% if obj.parecer_corset.texto %}<h3>Parecer CORSET</h3><p>{{ obj.parecer_corset.texto }} · Assinado em {{ obj.assinatura_corset|date:"d/m/Y H:i" }}</p>{% endif %}
-{% if obj.parecer_saa.texto %}<h3>Parecer SSO/RH</h3><p>{{ obj.parecer_saa.texto }} · Assinado em {{ obj.assinatura_saa|date:"d/m/Y H:i" }}</p>{% endif %}
-{% if obj.decisao_comandante %}<p><b>Decisão do Comandante:</b> {{ obj.decisao_comandante }}</p>{% endif %}
-{% if pode_atuar %}<hr><h2>Atuação: {{ papel }}</h2><form method="post">{% csrf_token %}
-{% if obj.etapa == "smp" %}
-<label>Disponibilidade<select class="field" name="decisao" required><option value="">Selecione</option><option value="sim">Há disponibilidade</option><option value="nao">Não há disponibilidade</option></select></label>
-{% elif obj.etapa == "corset" %}
-<h3>Despacho da CORSET</h3>
-<label>1. Responde apuração de roubo, furto ou extravio de arma de fogo?<select class="field" name="criterio_0" required><option value="">Selecione</option><option value="nao">Não</option><option value="sim">Sim</option></select></label>
-<label>2. Efetuou disparo de arma de fogo por negligência, imprudência ou imperícia nos últimos 12 meses?<select class="field" name="criterio_1" required><option value="">Selecione</option><option value="nao">Não</option><option value="sim">Sim</option></select></label>
-<label>3. Esteve portando arma de fogo alcoolizado, embriagado ou sob efeito de entorpecente nos últimos 12 meses?<select class="field" name="criterio_2" required><option value="">Selecione</option><option value="nao">Não</option><option value="sim">Sim</option></select></label>
-<label>4. Foi considerado responsável pela perda de armamento da PMBA?<select class="field" name="criterio_3" required><option value="">Selecione</option><option value="nao">Não</option><option value="sim">Sim</option></select></label>
-<label>5. Portou arma de fogo da PMBA em atividade extraprofissional?<select class="field" name="criterio_4" required><option value="">Selecione</option><option value="nao">Não</option><option value="sim">Sim</option></select></label>
-<label>6. Possui outro impedimento legal? Se SIM, especificar.<select class="field" name="criterio_5" required><option value="">Selecione</option><option value="nao">Não</option><option value="sim">Sim</option></select><textarea class="field" name="especificacao_5" rows="2" placeholder="Especifique o impedimento, se houver"></textarea></label>
-{% elif obj.etapa == "saa" %}
-<h3>Despacho do Chefe do SSO/RH</h3>
-<label>1. Encontra-se no mau comportamento?<select class="field" name="criterio_0" required><option value="">Selecione</option><option value="nao">Não</option><option value="sim">Sim</option></select></label>
-<label>2. Encontra-se matriculado em curso de formação?<select class="field" name="criterio_1" required><option value="">Selecione</option><option value="nao">Não</option><option value="sim">Sim</option></select></label>
-<label>3. Possui recomendação médica de proibição ou restrição ao uso de arma de fogo?<select class="field" name="criterio_2" required><option value="">Selecione</option><option value="nao">Não</option><option value="sim">Sim</option></select></label>
-<label>4. Possui outro impedimento legal? Se SIM, especificar.<select class="field" name="criterio_3" required><option value="">Selecione</option><option value="nao">Não</option><option value="sim">Sim</option></select><textarea class="field" name="especificacao_3" rows="2" placeholder="Especifique o impedimento, se houver"></textarea></label>
-{% elif obj.etapa == "comandante" %}
-<label>Decisão<select class="field" name="decisao" required><option value="">Selecione</option><option value="sim">Deferir</option><option value="nao">Indeferir</option></select></label>
-{% endif %}
-<label>Parecer / fundamentação<textarea class="field" name="parecer" rows="5" required></textarea></label>
-<button class="btn primary">Registrar e encaminhar</button></form>{% endif %}
-</section>{% endblock %}
+<div class="page-heading"><h1>Solicitação para autorização de carga fixa de material bélico</h1><p class="muted">Protocolo {{ obj.protocolo }} · {{ obj.get_etapa_display }}</p></div>
+<section class="panel cf-sheet">
+  <div class="cf-head">POLÍCIA MILITAR DA BAHIA – 95ª CIPM/CATU</div>
+  <div class="cf-title">IDENTIFICAÇÃO DO POLICIAL SOLICITANTE</div>
+  <div class="cf-ident">
+    <div><b>Nome:</b> {{ obj.solicitante.get_full_name|default:obj.solicitante.username }}</div>
+    <div><b>Matrícula:</b> {{ policial_solicitante.matricula|default:"Não cadastrada" }}</div>
+    <div><b>Grau hierárquico:</b> {{ policial_solicitante.posto_graduacao|default:"Não informado" }}</div>
+    <div><b>Unidade:</b> {{ policial_solicitante.unidade|default:policial_solicitante.unidade_organizacional|default:"Não informada" }}</div>
+  </div>
+  <div class="cf-body">
+    <p><b>Justificativa:</b> {{ obj.descricao|default:"Não informada" }}</p>
+    <h3>Material solicitado</h3>
+    <div class="table-wrap"><table><thead><tr><th>Material</th><th>Quantidade</th></tr></thead><tbody>{% for item in obj.itens %}<tr><td>{{ item.material }}</td><td>{{ item.quantidade }}</td></tr>{% endfor %}</tbody></table></div>
+    {% if obj.parecer_smp %}<div class="cf-summary"><div><b>Despacho do Chefe da SMP:</b><br>{{ obj.disponibilidade_smp|upper }} – {{ obj.parecer_smp }}</div></div>{% endif %}
+    {% if obj.parecer_corset.texto %}<div class="cf-summary"><div><b>Despacho da CORSET:</b><br>{{ obj.parecer_corset.texto }}<br><span class="cf-muted">Responsável: {{ obj.parecer_corset.responsavel }} · {{ obj.assinatura_corset|date:"d/m/Y H:i" }}</span></div></div>{% endif %}
+    {% if obj.parecer_saa.texto %}<div class="cf-summary"><div><b>Despacho do Chefe do SSO/RH:</b><br>{{ obj.parecer_saa.texto }}<br><span class="cf-muted">Responsável: {{ obj.parecer_saa.responsavel }} · {{ obj.assinatura_saa|date:"d/m/Y H:i" }}</span></div></div>{% endif %}
+    {% if obj.decisao_comandante %}<div class="cf-summary"><div><b>Despacho do Comando:</b><br>{{ obj.decisao_comandante }}</div></div>{% endif %}
+  </div>
+  {% if pode_atuar %}
+  <div class="cf-title">DESPACHO – {{ papel|upper }}</div>
+  <form method="post" class="cf-body">{% csrf_token %}
+    {% if obj.etapa == "smp" %}
+      <h3>DESPACHO DO CHEFE DA SMP</h3>
+      <p>Informe a disponibilidade de material para atendimento da solicitação.</p>
+      <div class="cf-options"><label><input type="radio" name="decisao" value="sim" required> SIM – Há disponibilidade</label><label><input type="radio" name="decisao" value="nao" required> NÃO – Não há disponibilidade</label></div>
+      <label>Parecer / justificativa<textarea class="field" name="parecer" rows="4" required></textarea></label>
+      <div class="cf-sign">Chefe da SMP · Registro eletrônico em {{ now|date:"d/m/Y H:i" }}</div>
+    {% elif obj.etapa == "corset" %}
+      <div class="cf-grid"><div class="cf-section">
+        <h3>DESPACHO DA CORSET</h3><p class="cf-portaria">Conforme Portaria 035 CG/2005 de 07/09/2005.</p>
+        {% for pergunta in corset_perguntas %}<div class="cf-question"><p>{{ forloop.counter }}. {{ pergunta }}</p><div class="cf-options"><label><input type="radio" name="criterio_{{ forloop.counter0 }}" value="sim" required> SIM</label><label><input type="radio" name="criterio_{{ forloop.counter0 }}" value="nao" required> NÃO</label></div>{% if forloop.last %}<textarea class="field" name="especificacao_{{ forloop.counter0 }}" rows="2" placeholder="Especificar, se SIM"></textarea>{% endif %}</div>{% endfor %}
+      </div><div class="cf-section"><h3>DESPACHO DO CHEFE DO SSO/RH</h3><p class="cf-portaria">Conforme Portaria 035 CG/2005 de 07/09/2005.</p><p class="cf-muted">Este formulário será preenchido pelo SSO/RH após a aprovação da CORSET.</p></div></div>
+      <label>Parecer / fundamentação da CORSET<textarea class="field" name="parecer" rows="4" required></textarea></label><div class="cf-sign">Chefe da CORSET · Assinatura eletrônica e data registradas pelo sistema</div>
+    {% elif obj.etapa == "saa" %}
+      <div class="cf-grid"><div class="cf-section"><h3>DESPACHO DA CORSET</h3><p class="cf-portaria">Conforme Portaria 035 CG/2005 de 07/09/2005.</p><p class="cf-muted">Etapa concluída. Parecer registrado acima.</p></div>
+      <div class="cf-section"><h3>DESPACHO DO CHEFE DO SSO/RH</h3><p class="cf-portaria">Conforme Portaria 035 CG/2005 de 07/09/2005.</p>
+        {% for pergunta in saa_perguntas %}<div class="cf-question"><p>{{ forloop.counter }}. {{ pergunta }}</p><div class="cf-options"><label><input type="radio" name="criterio_{{ forloop.counter0 }}" value="sim" required> SIM</label><label><input type="radio" name="criterio_{{ forloop.counter0 }}" value="nao" required> NÃO</label></div>{% if forloop.last %}<textarea class="field" name="especificacao_{{ forloop.counter0 }}" rows="2" placeholder="Especificar, se SIM"></textarea>{% endif %}</div>{% endfor %}
+      </div></div>
+      <label>Parecer / fundamentação do SSO/RH<textarea class="field" name="parecer" rows="4" required></textarea></label><div class="cf-sign">Chefe do SSO/RH · Assinatura eletrônica e data registradas pelo sistema</div>
+    {% elif obj.etapa == "comandante" %}
+      <h3>DESPACHO DO COMANDO</h3><p>Após análise dos despachos da SMP, CORSET e SSO/RH, registre a decisão final.</p>
+      <div class="cf-options"><label><input type="radio" name="decisao" value="sim" required> DEFERIR</label><label><input type="radio" name="decisao" value="nao" required> INDEFERIR</label></div>
+      <label>Despacho / fundamentação<textarea class="field" name="parecer" rows="5" required></textarea></label><div class="cf-sign">Comandante da 95ª CIPM · Assinatura eletrônica e data registradas pelo sistema</div>
+    {% endif %}
+    <button class="btn primary">Registrar e encaminhar</button>
+  </form>
+  {% endif %}
+</section>
+{% endblock %}
