@@ -28,6 +28,7 @@ class Policial(models.Model):
     unidade = models.CharField(max_length=120, default="95ª CIPM")
     telefone = models.CharField(max_length=30, blank=True)
     foto = models.FileField(upload_to="policiais/perfil/", blank=True, null=True)
+    unidade_organizacional = models.ForeignKey("UnidadeOrganizacional", null=True, blank=True, on_delete=models.PROTECT, related_name="policiais")
     def __str__(self):
         return f"{self.user.get_full_name()} ({self.matricula})"
 
@@ -46,6 +47,7 @@ class Solicitacao(models.Model):
     parecer_spo = models.TextField(blank=True)
     parecer_subcomandante = models.TextField(blank=True)
     decisao_comandante = models.TextField(blank=True)
+    unidade_origem = models.ForeignKey("UnidadeOrganizacional", null=True, blank=True, on_delete=models.PROTECT, related_name="solicitacoes")
     def __str__(self):
         return f"{self.tipo} - {self.protocolo}"
 
@@ -62,6 +64,11 @@ class Abono(models.Model):
     aceito_em = models.DateTimeField(null=True, blank=True)
     aceito_por = models.EmailField(blank=True)
     status = models.CharField(max_length=30, default="aguardando_aceite")
+    unidade_origem = models.ForeignKey("UnidadeOrganizacional", null=True, blank=True, on_delete=models.PROTECT, related_name="abonos")
+    etapa = models.CharField(max_length=20, choices=[("aguardando_aceite", "Aguardando aceite"), ("spo", "Aguardando chefe responsável"), ("subcomandante", "Aguardando Subcomandante"), ("comandante", "Aguardando Comandante"), ("concluida", "Concluída"), ("indeferida", "Indeferida")], default="aguardando_aceite")
+    parecer_chefe = models.TextField(blank=True)
+    parecer_subcomandante = models.TextField(blank=True)
+    decisao_comandante = models.TextField(blank=True)
     data_criacao = models.DateTimeField(default=timezone.now)
     def __str__(self):
         return f"Abono {self.protocolo}"
@@ -277,3 +284,56 @@ class UtilizacaoDispensa(models.Model):
     class Meta:
         constraints = [models.UniqueConstraint(fields=["policial", "data_utilizacao"], name="uniq_dispensa_policial_dia")]
         ordering = ["data_utilizacao", "solicitada_em"]
+
+
+class UnidadeOrganizacional(models.Model):
+    TIPOS = [
+        ("comando", "Comando"),
+        ("subcomando", "Subcomando"),
+        ("secao", "Seção"),
+        ("pelotao", "Pelotão"),
+    ]
+    nome = models.CharField(max_length=120, unique=True)
+    sigla = models.SlugField(max_length=40, unique=True)
+    tipo = models.CharField(max_length=20, choices=TIPOS)
+    ativa = models.BooleanField(default=True)
+    superior = models.ForeignKey("self", null=True, blank=True, on_delete=models.PROTECT, related_name="subunidades")
+    responsavel = models.OneToOneField(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name="unidade_chefiada")
+
+    class Meta:
+        ordering = ["nome"]
+        verbose_name = "Unidade organizacional"
+        verbose_name_plural = "Unidades organizacionais"
+
+    def __str__(self):
+        return self.nome
+
+
+class HistoricoTramitacao(models.Model):
+    etapa = models.CharField(max_length=30)
+    iniciado_em = models.DateTimeField(default=timezone.now)
+    encerrado_em = models.DateTimeField(null=True, blank=True)
+    resultado = models.CharField(max_length=30, blank=True)
+    abono = models.ForeignKey(Abono, null=True, blank=True, on_delete=models.SET_NULL, related_name="historico_etapas")
+    responsavel = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL)
+    solicitacao = models.ForeignKey(Solicitacao, null=True, blank=True, on_delete=models.SET_NULL, related_name="historico_etapas")
+    unidade = models.ForeignKey(UnidadeOrganizacional, null=True, blank=True, on_delete=models.SET_NULL)
+
+    class Meta:
+        ordering = ["iniciado_em"]
+        indexes = [
+            models.Index(fields=["etapa", "iniciado_em"], name="gestia_etapa_ini_idx"),
+            models.Index(fields=["unidade", "iniciado_em"], name="gestia_unid_ini_idx"),
+        ]
+
+
+class RegistroExclusao(models.Model):
+    tipo_registro = models.CharField(max_length=60)
+    identificador = models.CharField(max_length=120)
+    resumo = models.JSONField(default=dict)
+    motivo = models.TextField(blank=True)
+    criado_em = models.DateTimeField(default=timezone.now)
+    usuario = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL)
+
+    class Meta:
+        ordering = ["-criado_em"]
