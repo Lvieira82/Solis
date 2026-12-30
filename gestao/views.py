@@ -263,15 +263,25 @@ def _usuario_pode_analisar_unidade(usuario, unidade):
         return True
     if not unidade:
         return False
+
+    # A lotação funcional do policial é a fonte de vínculo da chefia.
+    # O campo UnidadeOrganizacional.responsavel pode não estar preenchido
+    # em cadastros anteriores; nesse caso, usa-se a unidade do cadastro Policial.
+    policial = Policial.objects.select_related("unidade_organizacional").filter(user=usuario).first()
+    unidade_chefiada = policial.unidade_organizacional if policial else None
+    if not unidade_chefiada:
+        unidade_chefiada = UnidadeOrganizacional.objects.filter(responsavel=usuario, ativa=True).first()
+    if not unidade_chefiada:
+        return False
+
     atual = unidade
     while atual:
-        if atual.responsavel_id == usuario.pk:
+        if atual.pk == unidade_chefiada.pk:
             return True
-        # Responsável por uma seção também responde pelas unidades subordinadas.
-        if atual.superior_id:
-            atual = UnidadeOrganizacional.objects.filter(pk=atual.superior_id, ativa=True).first()
-        else:
-            atual = None
+        atual = (
+            UnidadeOrganizacional.objects.filter(pk=atual.superior_id, ativa=True).first()
+            if atual.superior_id else None
+        )
     return False
 
 
@@ -405,10 +415,16 @@ def analisar_solicitacoes(request):
     )
 
     if "spo" in etapas and not administrador:
+        policial_chefe = Policial.objects.select_related("unidade_organizacional").filter(user=request.user).first()
+        unidade_funcional = policial_chefe.unidade_organizacional if policial_chefe else None
         unidades_chefiadas = list(
             UnidadeOrganizacional.objects.filter(responsavel=request.user, ativa=True)
             .values("id", "tipo")
         )
+        # Compatibilidade com cadastros em que a unidade está vinculada ao
+        # Policial, mas o campo responsavel da unidade ainda não foi preenchido.
+        if unidade_funcional and not any(item["id"] == unidade_funcional.pk for item in unidades_chefiadas):
+            unidades_chefiadas.append({"id": unidade_funcional.pk, "tipo": unidade_funcional.tipo})
         unidades_ids = {unidade["id"] for unidade in unidades_chefiadas}
 
         # O chefe de uma seção (ex.: SPO) também analisa solicitações
