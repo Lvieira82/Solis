@@ -420,7 +420,7 @@ def analisar_solicitacoes(request):
     if not (comandante or administrador):
         abonos_filtro["aceito_em__isnull"] = False
     abonos_pendentes = (
-        Abono.objects.filter(**abonos_filtro)
+        Abono.objects.filter(Q(**abonos_filtro) | Q(etapa="aguardando_aceite")) if comandante else Abono.objects.filter(**abonos_filtro)
         .exclude(etapa__in=("concluida", "indeferida"))
         .select_related("solicitante", "unidade_origem")
         .order_by("data_criacao")
