@@ -325,13 +325,18 @@ def _usuario_responsavel_carga_fixa(usuario, etapa=None):
     grupos = set(usuario.groups.values_list("name", flat=True))
     if usuario.is_superuser or usuario.is_staff or "Administrador" in grupos:
         return True
-    atribuicoes = {"smp": "SMP", "corset": "CORSET", "saa": "SSO/RH", "comandante": "Comandante"}
+    atribuicoes = {
+        "smp": {"SMP", "Chefe da SMP", "Chefe de SMP"},
+        "corset": {"CORSET", "Chefe da CORSET", "Chefe de CORSET"},
+        "saa": {"SSO/RH", "SSO", "SAA", "Chefe do SSO/RH", "Chefe da SSO/RH", "Chefe do SSO", "Chefe da SAA"},
+        "comandante": {"Comandante"},
+    }
     etapas = [etapa] if etapa else list(atribuicoes)
     for codigo in etapas:
-        papel = atribuicoes.get(codigo)
-        if not papel:
+        papeis = atribuicoes.get(codigo, set())
+        if not papeis:
             continue
-        if papel in grupos or (codigo == "saa" and grupos.intersection({"SSO", "SSO/RH", "SAA"})):
+        if grupos.intersection(papeis):
             return True
         if codigo == "comandante":
             continue
