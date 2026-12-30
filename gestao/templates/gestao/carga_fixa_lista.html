@@ -1,0 +1,4 @@
+{% extends 'gestao/base.html' %}{% block content %}
+<a class="back" href="{% url 'dashboard' %}">← Voltar ao painel</a><div class="page-heading"><h1>Carga fixa de material bélico</h1></div>
+<div class="section-head"><h2>Solicitações</h2><a href="{% url 'nova_carga_fixa' %}">＋ Nova solicitação</a></div>
+<div class="table-wrap"><table><thead><tr><th>Protocolo</th><th>Solicitante</th><th>Data</th><th>Etapa</th><th></th></tr></thead><tbody>{% for s in solicitacoes %}<tr><td>{{ s.protocolo }}</td><td>{{ s.solicitante.get_full_name|default:s.solicitante.username }}</td><td>{{ s.criada_em|date:"d/m/Y H:i" }}</td><td>{{ s.get_etapa_display }}</td><td><a href="{% url 'detalhe_carga_fixa' s.pk %}">Abrir</a></td></tr>{% empty %}<tr><td colspan="5">Nenhuma solicitação registrada.</td></tr>{% endfor %}</tbody></table></div>{% endblock %}
