@@ -321,11 +321,39 @@ def nova_carga_fixa(request):
 
 
 @login_required
+def _usuario_responsavel_carga_fixa(usuario, etapa=None):
+    """Identifica o autorizador pela atribuição funcional, sem depender da lotação do solicitante."""
+    grupos = set(usuario.groups.values_list("name", flat=True))
+    if usuario.is_superuser or usuario.is_staff or "Administrador" in grupos:
+        return True
+    atribuicoes = {"smp": "SMP", "corset": "CORSET", "saa": "SAA", "comandante": "Comandante"}
+    etapas = [etapa] if etapa else list(atribuicoes)
+    for codigo in etapas:
+        papel = atribuicoes.get(codigo)
+        if not papel:
+            continue
+        if papel in grupos:
+            return True
+        if codigo == "comandante":
+            continue
+        if "Chefe de seção" not in grupos:
+            continue
+        policial = Policial.objects.select_related("unidade_organizacional").filter(user=usuario).first()
+        unidade = policial.unidade_organizacional if policial else None
+        if not unidade:
+            unidade = UnidadeOrganizacional.objects.filter(responsavel=usuario, ativa=True).first()
+        if unidade and unidade.ativa:
+            sigla = (unidade.sigla or "").strip().casefold()
+            nome = (unidade.nome or "").strip().casefold()
+            if sigla == codigo or sigla.startswith(codigo + "-") or nome.startswith(papel.casefold()):
+                return True
+    return False
+
+
+@login_required
 def minhas_cargas_fixas(request):
-    grupos = set(request.user.groups.values_list("name", flat=True))
-    admin = request.user.is_superuser or request.user.is_staff or "Administrador" in grupos
     qs = SolicitacaoCargaFixa.objects.select_related("solicitante")
-    if not admin and not grupos.intersection({"SMP", "CORSET", "SAA", "Comandante"}):
+    if not _usuario_responsavel_carga_fixa(request.user):
         qs = qs.filter(solicitante=request.user)
     return render(request, "gestao/carga_fixa_lista.html", {"solicitacoes": qs})
 
@@ -336,13 +364,13 @@ def detalhe_carga_fixa(request, pk):
     grupos = set(request.user.groups.values_list("name", flat=True))
     admin = request.user.is_superuser or request.user.is_staff or "Administrador" in grupos
     atribuicoes = {"smp": "SMP", "corset": "CORSET", "saa": "SAA", "comandante": "Comandante"}
-    pode_ver = admin or obj.solicitante_id == request.user.pk or bool(grupos.intersection(set(atribuicoes.values())))
+    pode_ver = admin or obj.solicitante_id == request.user.pk or _usuario_responsavel_carga_fixa(request.user)
     if not pode_ver:
         return HttpResponseForbidden("Acesso não autorizado.")
     if request.method == "POST":
         papel = atribuicoes.get(obj.etapa)
-        if not (admin or (papel and papel in grupos)):
-            return HttpResponseForbidden("Seu perfil não pode atuar nesta etapa.")
+        if not (admin or _usuario_responsavel_carga_fixa(request.user, obj.etapa)):
+            return HttpResponseForbidden("Seu perfil não está designado para atuar nesta etapa.");
         with transaction.atomic():
             obj = SolicitacaoCargaFixa.objects.select_for_update().get(pk=pk)
             parecer = (request.POST.get("parecer") or "").strip()
@@ -384,7 +412,7 @@ def detalhe_carga_fixa(request, pk):
             RegistroAuditoria.objects.create(usuario=request.user, acao="Tramitação de carga fixa", objeto=obj.protocolo, detalhes=f"Etapa concluída: {papel or 'Administração'}; próxima etapa: {obj.etapa}.")
         messages.success(request, "Etapa registrada e solicitação encaminhada.")
         return redirect("detalhe_carga_fixa", pk=pk)
-    return render(request, "gestao/carga_fixa_detalhe.html", {"obj": obj, "pode_atuar": admin or atribuicoes.get(obj.etapa) in grupos, "papel": atribuicoes.get(obj.etapa)})
+    return render(request, "gestao/carga_fixa_detalhe.html", {"obj": obj, "pode_atuar": admin or _usuario_responsavel_carga_fixa(request.user, obj.etapa), "papel": atribuicoes.get(obj.etapa)})
 
 
 @login_required
