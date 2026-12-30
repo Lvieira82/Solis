@@ -474,6 +474,30 @@ def detalhe_abono(request, pk):
 
 
 @login_required
+
+def _enviar_email_resultado_final(destinatarios, assunto, protocolo, tipo, dados_servico, status_final):
+    """Notifica as partes envolvidas quando uma solicitação recebe decisão final."""
+    emails = sorted({(email or "").strip() for email in destinatarios if (email or "").strip()})
+    if not emails:
+        logger.warning("Solicitação %s finalizada sem destinatários de e-mail.", protocolo)
+        return
+    corpo = (
+        "Prezado(a),\\n\\n"
+        "A solicitação registrada no SOLIS recebeu decisão final.\\n\\n"
+        f"Protocolo: {protocolo}\\n"
+        f"Modalidade: {tipo}\\n"
+        f"Dados do serviço: {dados_servico}\\n"
+        f"Status final: {status_final}\\n\\n"
+        "Esta mensagem é uma comunicação automática do SOLIS – 95ª CIPM."
+    )
+    try:
+        enviados = send_mail(assunto, corpo, None, emails, fail_silently=False)
+        if enviados != len(emails):
+            logger.warning("Notificação final do protocolo %s: %s de %s destinatários enviados.", protocolo, enviados, len(emails))
+    except Exception:
+        logger.exception("Falha ao enviar notificação final do protocolo %s.", protocolo)
+
+
 def decidir_abono(request, pk):
     if request.method != "POST":
         return HttpResponseForbidden("Ação não permitida.")
@@ -516,6 +540,15 @@ def decidir_abono(request, pk):
             objeto=f"Abono {obj.protocolo}",
             detalhes=f"Etapa {etapa}; decisão {decisao}; parecer: {parecer}",
         )
+        status_final = "INDEFERIDA" if decisao == "negar" else ("DEFERIDA" if etapa == "comandante" else None)
+        if status_final:
+            destinatarios = [obj.solicitante.email, obj.email_solicitado]
+            dados_servico = f"Data: {obj.data_servico:%d/%m/%Y}; descrição: {obj.dados_servico}" if obj.data_servico else obj.dados_servico
+            _enviar_email_resultado_final(
+                destinatarios,
+                f"Resultado do abono de serviço – Protocolo {obj.protocolo}",
+                obj.protocolo, obj.get_tipo_display(), dados_servico, status_final,
+            )
     messages.success(request, "Parecer registrado e encaminhado à próxima autoridade." if decisao == "autorizar" and etapa != "comandante" else ("Abono deferido pelo Comandante." if decisao == "autorizar" else "Abono indeferido."))
     return redirect("analisar_solicitacoes")
 
@@ -562,6 +595,23 @@ def decidir_solicitacao(request, pk):
             objeto=obj.protocolo,
             detalhes=f"Etapa: {etapa}; decisão: {decisao}; parecer: {parecer}",
         )
+        status_final = "INDEFERIDA" if decisao == "negar" else ("DEFERIDA" if etapa == "comandante" else None)
+        if status_final:
+            tramitacao = TramitacaoSolicitacao.objects.select_related("solicitado").filter(solicitacao=obj).first()
+            destinatarios = [obj.solicitante.email, tramitacao.solicitado.email if tramitacao and tramitacao.solicitado else None]
+            dados_servico = obj.descricao or "Dados do serviço não informados."
+            if obj.data_servico_solicitante or obj.data_servico_solicitado:
+                dados_servico += (
+                    f" | Serviço do solicitante: {obj.data_servico_solicitante:%d/%m/%Y}" if obj.data_servico_solicitante else ""
+                )
+                dados_servico += (
+                    f" | Serviço do policial indicado: {obj.data_servico_solicitado:%d/%m/%Y}" if obj.data_servico_solicitado else ""
+                )
+            _enviar_email_resultado_final(
+                destinatarios,
+                f"Resultado da permuta de serviço – Protocolo {obj.protocolo}",
+                obj.protocolo, obj.tipo, dados_servico, status_final,
+            )
     messages.success(request, "Parecer registrado. Solicitação encaminhada à próxima autoridade." if decisao == "autorizar" and etapa != "comandante" else ("Solicitação deferida pelo Comandante." if decisao == "autorizar" else "Solicitação indeferida."))
     return redirect("analisar_solicitacoes")
 
@@ -959,7 +1009,12 @@ def pdf_solicitacao(request, pk):
         protocolo = texto_pdf(obj.protocolo)
         nome = texto_pdf(obj.solicitante.get_full_name() or obj.solicitante.get_username())
         tipo = texto_pdf(obj.tipo or "Não informado")
-        etapa = texto_pdf(obj.get_etapa_display())
+        if obj.etapa == "indeferida":
+            etapa = "INDEFERIDA"
+        elif obj.etapa == "concluida":
+            etapa = "DEFERIDA" if (obj.decisao_comandante or "").upper().startswith(("DEFERIDO", "DEFERIDA")) else "DEFERIDA"
+        else:
+            etapa = texto_pdf(obj.get_etapa_display())
         descricao_original = texto_pdf(obj.descricao or "")
         descricao = escape(descricao_original).replace("\\r\\n", "\\n").replace("\\r", "\\n").replace("\\n", "<br/>")
         anexos = ", ".join(texto_pdf(a.nome_original) for a in obj.anexos.all())
