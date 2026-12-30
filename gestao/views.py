@@ -891,6 +891,18 @@ def _salvar_usuario(request, usuario=None):
 
     User = get_user_model()
     editando = usuario is not None
+    estado_anterior = None
+    if editando:
+        policial_anterior = Policial.objects.filter(user=usuario).select_related("unidade_organizacional").first()
+        estado_anterior = {
+            "username": usuario.username, "nome": usuario.get_full_name(),
+            "email": usuario.email, "ativo": usuario.is_active,
+            "nivel": _usuario_nivel(usuario),
+            "matricula": policial_anterior.matricula if policial_anterior else None,
+            "pelotao": policial_anterior.pelotao if policial_anterior else None,
+            "posto_graduacao": policial_anterior.posto_graduacao if policial_anterior else None,
+            "unidade_organizacional": str(policial_anterior.unidade_organizacional) if policial_anterior and policial_anterior.unidade_organizacional else None,
+        }
 
     if request.method == "POST":
         nivel = request.POST.get("nivel", "").strip()
@@ -969,7 +981,16 @@ def _salvar_usuario(request, usuario=None):
                 usuario=request.user,
                 acao="Cadastro/edição de usuário",
                 objeto=matricula,
-                detalhes=f"Nível: {nivel}; Pelotão: {pelotao.zfill(2)}; Seção: {unidade_organizacional or 'Não informada'}",
+                detalhes=json.dumps({
+                    "antes": estado_anterior,
+                    "depois": {
+                        "username": usuario.username, "email": usuario.email,
+                        "ativo": usuario.is_active, "nivel": nivel,
+                        "matricula": matricula, "pelotao": pelotao.zfill(2),
+                        "posto_graduacao": posto,
+                        "unidade_organizacional": str(unidade_organizacional) if unidade_organizacional else None,
+                    },
+                }, ensure_ascii=False),
             )
 
             if not editando:
@@ -1202,6 +1223,14 @@ def excluir_cadastro_policial(request, pk):
         messages.error(request, "Não é permitido excluir seu próprio cadastro ou uma conta de superusuário.")
         return redirect("admin_cadastros")
     policial = Policial.objects.filter(user=usuario).first()
+    resumo_exclusao = {
+        "username": usuario.username, "nome": usuario.get_full_name(),
+        "email": usuario.email, "ativo": usuario.is_active,
+        "matricula": policial.matricula if policial else None,
+        "posto_graduacao": policial.posto_graduacao if policial else None,
+        "pelotao": policial.pelotao if policial else None,
+        "unidade": policial.unidade if policial else None,
+    }
     if not policial:
         messages.error(request, "Este usuário não possui cadastro policial vinculado.")
         return redirect("admin_cadastros")
@@ -1218,11 +1247,16 @@ def excluir_cadastro_policial(request, pk):
             "O histórico foi preservado; utilize Desativar para impedir o acesso."
         )
         return redirect("admin_cadastros")
+    RegistroExclusao.objects.create(
+        tipo_registro="Usuario/Policial", identificador=f"{matricula} - {nome}",
+        resumo=resumo_exclusao, motivo=(request.POST.get("motivo") or "").strip(),
+        usuario=request.user,
+    )
     RegistroAuditoria.objects.create(
         usuario=request.user,
         acao="Exclusão de cadastro policial",
         objeto=f"{matricula} - {nome}",
-        detalhes="Cadastro excluído por administrador; não havia vínculos protegidos.",
+        detalhes="Cadastro excluído por administrador; snapshot preservado em RegistroExclusao.",
     )
     messages.success(request, f"Cadastro policial {matricula} excluído.")
     return redirect("admin_cadastros")
