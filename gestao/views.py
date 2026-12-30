@@ -24,7 +24,7 @@ from django.urls import reverse
 from django.utils.http import url_has_allowed_host_and_scheme
 from django.utils import timezone
 from .forms import SolicitacaoForm, AbonoForm
-from .models import RegistroExclusao, SolicitacaoCargaFixa, Solicitacao, Abono, Policial, PerfilUsuario, RegistroAuditoria, TipoSolicitacao, CodigoRecuperacaoSenha, AnexoSolicitacao, TramitacaoSolicitacao, CodigoAssinatura, AssinaturaEletronica, ConcessaoDispensa, CreditoDispensa, EscalaServico, EscalaPolicial, UtilizacaoDispensa, ImportacaoEscala, CodigoJornada, UnidadeOrganizacional
+from .models import RegistroExclusao, SolicitacaoCargaFixa, Solicitacao, Abono, Policial, PerfilUsuario, RegistroAuditoria, TipoSolicitacao, CodigoRecuperacaoSenha, AnexoSolicitacao, TramitacaoSolicitacao, CodigoAssinatura, AssinaturaEletronica, HistoricoTramitacao, ConcessaoDispensa, CreditoDispensa, EscalaServico, EscalaPolicial, UtilizacaoDispensa, ImportacaoEscala, CodigoJornada, UnidadeOrganizacional
 from .notifications import enviar_whatsapp_modelo
 
 def login_view(request):
@@ -393,6 +393,68 @@ def analisar_solicitacoes(request):
         "abonos_pendentes": abonos_pendentes,
         "total_pendentes": total,
     })
+
+
+@login_required
+def detalhe_abono(request, pk):
+    obj = get_object_or_404(Abono.objects.select_related("solicitante", "unidade_origem"), pk=pk)
+    unidade = obj.unidade_origem
+    etapas_grupos = {"spo": {"Chefe de seção", "Chefe de pelotão"}, "subcomandante": {"Subcomandante"}, "comandante": {"Comandante"}}
+    grupos = set(request.user.groups.values_list("name", flat=True))
+    pode = obj.etapa in etapas_grupos and (
+        bool(grupos.intersection(etapas_grupos[obj.etapa])) if obj.etapa != "spo"
+        else _usuario_pode_analisar_unidade(request.user, unidade)
+    )
+    if not (pode or request.user.is_staff or obj.solicitante_id == request.user.pk):
+        return HttpResponseForbidden("Acesso não autorizado.")
+    return render(request, "gestao/detalhe_abono.html", {"obj": obj, "pode_analisar": pode})
+
+
+@login_required
+def decidir_abono(request, pk):
+    if request.method != "POST":
+        return HttpResponseForbidden("Ação não permitida.")
+    with transaction.atomic():
+        obj = get_object_or_404(Abono.objects.select_for_update().select_related("unidade_origem"), pk=pk)
+        etapa = obj.etapa
+        if not obj.aceito_em or etapa not in ("spo", "subcomandante", "comandante"):
+            return HttpResponseForbidden("Abono ainda não aceito ou fora de etapa de análise.")
+        grupos = set(request.user.groups.values_list("name", flat=True))
+        if etapa == "spo":
+            autorizado = _usuario_pode_analisar_unidade(request.user, obj.unidade_origem)
+        else:
+            autorizado = bool(grupos.intersection(_grupos_etapa(etapa)))
+        if not autorizado:
+            return HttpResponseForbidden("Você não pode analisar esta etapa.")
+        decisao = request.POST.get("decisao", "").strip()
+        parecer = request.POST.get("parecer", "").strip()
+        if decisao not in ("autorizar", "negar") or not parecer:
+            messages.error(request, "Informe a decisão e o parecer.")
+            return redirect("detalhe_abono", pk=pk)
+        if etapa == "spo":
+            obj.parecer_chefe = parecer
+            proxima = "subcomandante"
+        elif etapa == "subcomandante":
+            obj.parecer_subcomandante = parecer
+            proxima = "comandante"
+        else:
+            obj.decisao_comandante = ("DEFERIDO: " if decisao == "autorizar" else "INDEFERIDO: ") + parecer
+            proxima = "concluida"
+        obj.etapa = proxima if decisao == "autorizar" else "indeferida"
+        obj.status = "concluida" if obj.etapa == "concluida" else ("indeferido" if obj.etapa == "indeferida" else obj.status)
+        obj.save()
+        HistoricoTramitacao.objects.create(
+            abono=obj, etapa=etapa, unidade=obj.unidade_origem,
+            responsavel=request.user, resultado=decisao,
+            encerrado_em=timezone.now(),
+        )
+        RegistroAuditoria.objects.create(
+            usuario=request.user, acao="Análise de abono",
+            objeto=f"Abono {obj.protocolo}",
+            detalhes=f"Etapa {etapa}; decisão {decisao}; parecer: {parecer}",
+        )
+    messages.success(request, "Parecer registrado e encaminhado à próxima autoridade." if decisao == "autorizar" and etapa != "comandante" else ("Abono deferido pelo Comandante." if decisao == "autorizar" else "Abono indeferido."))
+    return redirect("analisar_solicitacoes")
 
 
 @login_required
