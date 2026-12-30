@@ -1,12 +1,53 @@
 {% extends 'gestao/base.html' %}{% block content %}
-<a class="back" href="{% url 'minhas_cargas_fixas' %}">← Voltar às solicitações</a><div class="page-heading"><h1>Carga fixa de material bélico</h1><p class="muted">Protocolo {{ obj.protocolo }} · {{ obj.get_etapa_display }}</p></div>
-<section class="panel"><p><b>Solicitante:</b> {{ obj.solicitante.get_full_name|default:obj.solicitante.username }}</p><p><b>Justificativa:</b> {{ obj.descricao|default:"Não informada" }}</p><h2>Itens solicitados</h2><div class="table-wrap"><table><thead><tr><th>Material</th><th>Quantidade</th><th>Parecer CORSET</th><th>Parecer SAA</th></tr></thead><tbody>{% for item in obj.itens %}<tr><td>{{ item.material }}</td><td>{{ item.quantidade }}</td><td>{% if obj.parecer_corset.itens %}{{ obj.parecer_corset.itens|default:"" }}{% else %}Pendente{% endif %}</td><td>{% if obj.parecer_saa.itens %}Registrado{% else %}Pendente{% endif %}</td></tr>{% endfor %}</tbody></table></div>
+<a class="back" href="{% url 'minhas_cargas_fixas' %}">← Voltar às solicitações</a>
+<div class="page-heading"><h1>Carga fixa de material bélico</h1><p class="muted">Protocolo {{ obj.protocolo }} · {{ obj.get_etapa_display }}</p></div>
+<section class="panel">
+<p><b>Solicitante:</b> {{ obj.solicitante.get_full_name|default:obj.solicitante.username }}</p>
+<p><b>Justificativa:</b> {{ obj.descricao|default:"Não informada" }}</p>
+<h2>Itens solicitados</h2>
+<div class="table-wrap"><table><thead><tr><th>Material</th><th>Quantidade</th></tr></thead><tbody>{% for item in obj.itens %}<tr><td>{{ item.material }}</td><td>{{ item.quantidade }}</td></tr>{% endfor %}</tbody></table></div>
 {% if obj.parecer_smp %}<p><b>Parecer SMP:</b> {{ obj.parecer_smp }} (disponibilidade: {{ obj.disponibilidade_smp|upper }})</p>{% endif %}
-{% if obj.parecer_corset.texto %}<p><b>Parecer CORSET:</b> {{ obj.parecer_corset.texto }} · Assinado em {{ obj.assinatura_corset|date:"d/m/Y H:i" }}</p>{% endif %}
-{% if obj.parecer_saa.texto %}<p><b>Parecer SAA:</b> {{ obj.parecer_saa.texto }} · Assinado em {{ obj.assinatura_saa|date:"d/m/Y H:i" }}</p>{% endif %}
+{% if obj.parecer_corset.texto %}<h3>Parecer CORSET</h3><p>{{ obj.parecer_corset.texto }} · Assinado em {{ obj.assinatura_corset|date:"d/m/Y H:i" }}</p>{% endif %}
+{% if obj.parecer_saa.texto %}<h3>Parecer SSO/RH</h3><p>{{ obj.parecer_saa.texto }} · Assinado em {{ obj.assinatura_saa|date:"d/m/Y H:i" }}</p>{% endif %}
 {% if obj.decisao_comandante %}<p><b>Decisão do Comandante:</b> {{ obj.decisao_comandante }}</p>{% endif %}
 {% if pode_atuar %}<hr><h2>Atuação: {{ papel }}</h2><form method="post">{% csrf_token %}
-{% if obj.etapa == "smp" %}<label>Disponibilidade<select class="field" name="decisao" required><option value="">Selecione</option><option value="sim">Há disponibilidade</option><option value="nao">Não há disponibilidade</option></select></label>
-{% elif obj.etapa == "corset" or obj.etapa == "saa" %}<p>Emita parecer para cada item:</p>{% for item in obj.itens %}<label>{{ item.material }} ({{ item.quantidade }})<select class="field" name="item_{{ forloop.counter0 }}" required><option value="">Selecione</option><option value="sim">Favorável</option><option value="nao">Desfavorável</option></select></label>{% endfor %}
-{% elif obj.etapa == "comandante" %}<label>Decisão<select class="field" name="decisao" required><option value="">Selecione</option><option value="sim">Deferir</option><option value="nao">Indeferir</option></select></label>{% endif %}
-<label>Parecer / fundamentação<textarea class="field" name="parecer" rows="5" required></textarea></label><button class="btn primary">Registrar e encaminhar</button></form>{% endif %}</section>{% endblock %}
+{% if obj.etapa == "smp" %}
+<label>Disponibilidade<select class="field" name="decisao" required><option value="">Selecione</option><option value="sim">Há disponibilidade</option><option value="nao">Não há disponibilidade</option></select></label>
+{% elif obj.etapa == "corset" or obj.etapa == "saa" %}
+{% if obj.etapa == "corset" %}
+<h3>Despacho da CORSET</h3>
+{% else %}
+<h3>Despacho do Chefe do SSO/RH</h3>
+{% endif %}
+{% if obj.etapa == "corset" %}
+{% with criterios="Responde apuração de roubo, furto ou extravio de arma de fogo?|Efetuou disparo de arma de fogo por negligência, imprudência ou imperícia nos últimos 12 meses?|Esteve portando arma de fogo alcoolizado, embriagado ou sob efeito de entorpecente nos últimos 12 meses?|Foi considerado responsável pela perda de armamento da PMBA?|Portou arma de fogo da PMBA em atividade extraprofissional?|Possui outro impedimento legal? Se SIM, especificar." %}
+{% for criterio in criterios|cut:""|slice:":" %}{% endfor %}
+{% endwith %}
+{% endif %}
+{% if obj.etapa == "corset" %}
+{% with lista="Responde apuração de roubo, furto ou extravio de arma de fogo.|Efetuou disparo de arma de fogo por negligência, imprudência ou imperícia nos últimos 12 meses.|Esteve portando arma de fogo alcoolizado, embriagado ou sob efeito de entorpecente nos últimos 12 meses.|Foi considerado responsável pela perda de armamento da PMBA.|Portou arma de fogo da PMBA em atividade extraprofissional.|Possui outro impedimento legal? Se SIM, especificar." %}
+{% for criterio in lista.split %}{% endfor %}
+{% endwith %}
+{% endif %}
+{% if obj.etapa == "corset" %}
+{% for criterio in criterios_corset %}{% endfor %}
+{% endif %}
+{% if obj.etapa == "corset" %}
+<label>1. Responde apuração de roubo, furto ou extravio de arma de fogo?<select class="field" name="criterio_0" required><option value="">Selecione</option><option value="nao">Não</option><option value="sim">Sim</option></select></label>
+<label>2. Efetuou disparo de arma de fogo por negligência, imprudência ou imperícia nos últimos 12 meses?<select class="field" name="criterio_1" required><option value="">Selecione</option><option value="nao">Não</option><option value="sim">Sim</option></select></label>
+<label>3. Esteve portando arma de fogo alcoolizado, embriagado ou sob efeito de entorpecente nos últimos 12 meses?<select class="field" name="criterio_2" required><option value="">Selecione</option><option value="nao">Não</option><option value="sim">Sim</option></select></label>
+<label>4. Foi considerado responsável pela perda de armamento da PMBA?<select class="field" name="criterio_3" required><option value="">Selecione</option><option value="nao">Não</option><option value="sim">Sim</option></select></label>
+<label>5. Portou arma de fogo da PMBA em atividade extraprofissional?<select class="field" name="criterio_4" required><option value="">Selecione</option><option value="nao">Não</option><option value="sim">Sim</option></select></label>
+<label>6. Possui outro impedimento legal? Se SIM, especificar.<select class="field" name="criterio_5" required><option value="">Selecione</option><option value="nao">Não</option><option value="sim">Sim</option></select><textarea class="field" name="especificacao_5" rows="2" placeholder="Especifique o impedimento, se houver"></textarea></label>
+{% else %}
+<label>1. Encontra-se no mau comportamento?<select class="field" name="criterio_0" required><option value="">Selecione</option><option value="nao">Não</option><option value="sim">Sim</option></select></label>
+<label>2. Encontra-se matriculado em curso de formação?<select class="field" name="criterio_1" required><option value="">Selecione</option><option value="nao">Não</option><option value="sim">Sim</option></select></label>
+<label>3. Possui recomendação médica de proibição ou restrição ao uso de arma de fogo?<select class="field" name="criterio_2" required><option value="">Selecione</option><option value="nao">Não</option><option value="sim">Sim</option></select></label>
+<label>4. Possui outro impedimento legal? Se SIM, especificar.<select class="field" name="criterio_3" required><option value="">Selecione</option><option value="nao">Não</option><option value="sim">Sim</option></select><textarea class="field" name="especificacao_3" rows="2" placeholder="Especifique o impedimento, se houver"></textarea></label>
+{% endif %}
+{% elif obj.etapa == "comandante" %}
+<label>Decisão<select class="field" name="decisao" required><option value="">Selecione</option><option value="sim">Deferir</option><option value="nao">Indeferir</option></select></label>
+{% endif %}
+<label>Parecer / fundamentação<textarea class="field" name="parecer" rows="5" required></textarea></label>
+<button class="btn primary">Registrar e encaminhar</button></form>{% endif %}
+</section>{% endblock %}
