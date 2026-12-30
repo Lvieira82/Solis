@@ -1137,6 +1137,37 @@ def usuario_excluir(request, pk):
     return redirect('admin_cadastros')
 
 @gestao_admin_required
+def usuario_ativar(request, pk):
+    if request.method != "POST":
+        return HttpResponseForbidden("Ação não permitida.")
+    User = get_user_model()
+    usuario = get_object_or_404(User, pk=pk)
+    if usuario.pk == request.user.pk or usuario.is_superuser:
+        messages.error(request, "Não é permitido alterar a situação da própria conta ou de um superusuário.")
+        return redirect("admin_cadastros")
+    if usuario.is_active:
+        messages.info(request, "Este usuário já está ativo.")
+    else:
+        usuario.is_active = True
+        usuario.save(update_fields=["is_active"])
+        policial = Policial.objects.filter(user=usuario).first()
+        RegistroAuditoria.objects.create(
+            usuario=request.user,
+            acao="Ativação de usuário",
+            objeto=usuario.username,
+            detalhes=json.dumps({
+                "matricula": policial.matricula if policial else None,
+                "nome": usuario.get_full_name(),
+                "email": usuario.email,
+                "situacao_anterior": "Inativo",
+                "situacao_nova": "Ativo",
+            }, ensure_ascii=False),
+        )
+        messages.success(request, f"Acesso de {usuario.username} ativado.")
+    return redirect("admin_cadastros")
+
+
+@gestao_admin_required
 def admin_cadastros(request):
     User = get_user_model()
     iniciais = [
