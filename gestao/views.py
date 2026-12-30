@@ -401,15 +401,22 @@ def analisar_solicitacoes(request):
     if not etapas:
         return HttpResponseForbidden("Seu perfil não possui atribuição para analisar solicitações.")
 
+    # A fila de análise contém exclusivamente processos em etapa ativa.
+    # A decisão final do Comandante (deferimento ou indeferimento) encerra
+    # definitivamente a tramitação e remove o processo das filas de todos.
+    etapas_ativas = ("spo", "subcomandante", "comandante")
     pendentes = (
-        Solicitacao.objects.filter(etapa__in=etapas)
+        Solicitacao.objects.filter(etapa__in=etapas, etapa__in=etapas_ativas)
         .select_related("solicitante", "unidade_origem")
         .order_by("data_criacao")
+        .exclude(etapa__in=("concluida", "indeferida"))
         .exclude(tramitacao__status_aceite="aguardando")
         .exclude(tramitacao__status_aceite="recusada")
     )
     abonos_pendentes = (
         Abono.objects.filter(etapa__in=etapas, aceito_em__isnull=False)
+        .filter(etapa__in=etapas_ativas)
+        .exclude(etapa__in=("concluida", "indeferida"))
         .select_related("solicitante", "unidade_origem")
         .order_by("data_criacao")
     )
@@ -665,7 +672,10 @@ def decidir_abono(request, pk):
     with transaction.atomic():
         obj = get_object_or_404(Abono.objects.select_for_update(of=("self",)).select_related("unidade_origem"), pk=pk)
         etapa = obj.etapa
-        if not obj.aceito_em or etapa not in ("spo", "subcomandante", "comandante"):
+        if etapa not in ("spo", "subcomandante", "comandante"):
+            messages.error(request, "Processo encerrado. Nenhuma nova tramitação ou decisão é permitida.")
+            return redirect("detalhe_abono", pk=pk)
+        if not obj.aceito_em:
             return HttpResponseForbidden("Abono ainda não aceito ou fora de etapa de análise.")
         grupos = set(request.user.groups.values_list("name", flat=True))
         if etapa == "spo":
@@ -737,6 +747,9 @@ def decidir_solicitacao(request, pk):
                 pk=pk,
             )
             etapa = obj.etapa
+            if etapa not in ("spo", "subcomandante", "comandante"):
+                messages.error(request, "Processo encerrado. Nenhuma nova tramitação ou decisão é permitida.")
+                return redirect("detalhe_solicitacao", pk=pk)
             grupos = set(request.user.groups.values_list("name", flat=True))
             autorizado = (
                 _usuario_pode_analisar_unidade(request.user, obj.unidade_origem)
