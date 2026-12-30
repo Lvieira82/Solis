@@ -325,13 +325,13 @@ def _usuario_responsavel_carga_fixa(usuario, etapa=None):
     grupos = set(usuario.groups.values_list("name", flat=True))
     if usuario.is_superuser or usuario.is_staff or "Administrador" in grupos:
         return True
-    atribuicoes = {"smp": "SMP", "corset": "CORSET", "saa": "SAA", "comandante": "Comandante"}
+    atribuicoes = {"smp": "SMP", "corset": "CORSET", "saa": "SSO/RH", "comandante": "Comandante"}
     etapas = [etapa] if etapa else list(atribuicoes)
     for codigo in etapas:
         papel = atribuicoes.get(codigo)
         if not papel:
             continue
-        if papel in grupos:
+        if papel in grupos or (codigo == "saa" and grupos.intersection({"SSO", "SSO/RH", "SAA"})):
             return True
         if codigo == "comandante":
             continue
@@ -381,22 +381,50 @@ def detalhe_carga_fixa(request, pk):
                 obj.disponibilidade_smp, obj.parecer_smp = decisao, parecer
                 obj.etapa = "corset" if decisao == "sim" else "encerrada"
             elif obj.etapa in ("corset", "saa"):
+                criterios = (
+                    [
+                        "Responde apuração de roubo, furto ou extravio de arma de fogo?",
+                        "Efetuou disparo de arma de fogo por negligência, imprudência ou imperícia nos últimos 12 meses?",
+                        "Esteve portando arma de fogo alcoolizado, embriagado ou sob efeito de entorpecente nos últimos 12 meses?",
+                        "Foi considerado responsável pela perda de armamento da PMBA?",
+                        "Portou arma de fogo da PMBA em atividade extraprofissional?",
+                        "Possui outro impedimento legal? Se SIM, especificar.",
+                    ] if obj.etapa == "corset" else [
+                        "Encontra-se no mau comportamento?",
+                        "Encontra-se matriculado em curso de formação?",
+                        "Possui recomendação médica de proibição ou restrição ao uso de arma de fogo?",
+                        "Possui outro impedimento legal? Se SIM, especificar.",
+                    ]
+                )
                 respostas = {}
-                for i, item in enumerate(obj.itens):
-                    valor = request.POST.get(f"item_{i}")
+                for i, criterio in enumerate(criterios):
+                    valor = request.POST.get(f"criterio_{i}")
                     if valor not in ("sim", "nao"):
-                        messages.error(request, "Emita parecer para todos os itens antes de avançar.")
+                        messages.error(request, "Responda SIM ou NÃO a todos os critérios antes de encaminhar.")
                         return redirect("detalhe_carga_fixa", pk=pk)
-                    respostas[str(i)] = valor
+                    especificacao = (request.POST.get(f"especificacao_{i}") or "").strip()
+                    if valor == "sim" and i == len(criterios) - 1 and not especificacao:
+                        messages.error(request, "Especifique o impedimento legal informado.")
+                        return redirect("detalhe_carga_fixa", pk=pk)
+                    respostas[str(i)] = {"resposta": valor, "especificacao": especificacao}
                 if not parecer:
-                    messages.error(request, "Informe o parecer da seção.")
+                    messages.error(request, "Informe o parecer fundamentado da seção.")
                     return redirect("detalhe_carga_fixa", pk=pk)
-                if obj.etapa == "corset":
-                    obj.parecer_corset = {"itens": respostas, "texto": parecer}
+                registro = {"criterios": respostas, "texto": parecer, "responsavel": request.user.get_full_name() or request.user.get_username(), "registrado_em": timezone.localtime().isoformat()}
+                if any(item["resposta"] == "sim" for item in respostas.values()):
+                    if obj.etapa == "corset":
+                        obj.parecer_corset = registro
+                        obj.assinatura_corset = timezone.now()
+                    else:
+                        obj.parecer_saa = registro
+                        obj.assinatura_saa = timezone.now()
+                    obj.etapa = "indeferida"
+                elif obj.etapa == "corset":
+                    obj.parecer_corset = registro
                     obj.assinatura_corset = timezone.now()
                     obj.etapa = "saa"
                 else:
-                    obj.parecer_saa = {"itens": respostas, "texto": parecer}
+                    obj.parecer_saa = registro
                     obj.assinatura_saa = timezone.now()
                     obj.etapa = "comandante"
             elif obj.etapa == "comandante":
