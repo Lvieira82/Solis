@@ -21,6 +21,7 @@
 {% if pode_analisar %}
 <form method="post" action="{% url 'decidir_abono' obj.pk %}">{% csrf_token %}
 <label>Parecer / justificativa<textarea class="field" name="parecer" rows="4" required></textarea></label>
+<label>Senha do sistema<input class="field" type="password" name="senha" required autocomplete="current-password" placeholder="Digite sua senha para confirmar a decisão"></label>
 <div class="form-actions"><button class="btn primary" name="decisao" value="autorizar">Autorizar e encaminhar</button><button class="btn danger" name="decisao" value="negar" onclick="return confirm('Confirma o indeferimento?')">Negar solicitação</button></div>
 </form>
 {% endif %}
