@@ -13,38 +13,20 @@
 {% if pode_atuar %}<hr><h2>Atuação: {{ papel }}</h2><form method="post">{% csrf_token %}
 {% if obj.etapa == "smp" %}
 <label>Disponibilidade<select class="field" name="decisao" required><option value="">Selecione</option><option value="sim">Há disponibilidade</option><option value="nao">Não há disponibilidade</option></select></label>
-{% elif obj.etapa == "corset" or obj.etapa == "saa" %}
-{% if obj.etapa == "corset" %}
+{% elif obj.etapa == "corset" %}
 <h3>Despacho da CORSET</h3>
-{% else %}
-<h3>Despacho do Chefe do SSO/RH</h3>
-{% endif %}
-{% if obj.etapa == "corset" %}
-{% with criterios="Responde apuração de roubo, furto ou extravio de arma de fogo?|Efetuou disparo de arma de fogo por negligência, imprudência ou imperícia nos últimos 12 meses?|Esteve portando arma de fogo alcoolizado, embriagado ou sob efeito de entorpecente nos últimos 12 meses?|Foi considerado responsável pela perda de armamento da PMBA?|Portou arma de fogo da PMBA em atividade extraprofissional?|Possui outro impedimento legal? Se SIM, especificar." %}
-{% for criterio in criterios|cut:""|slice:":" %}{% endfor %}
-{% endwith %}
-{% endif %}
-{% if obj.etapa == "corset" %}
-{% with lista="Responde apuração de roubo, furto ou extravio de arma de fogo.|Efetuou disparo de arma de fogo por negligência, imprudência ou imperícia nos últimos 12 meses.|Esteve portando arma de fogo alcoolizado, embriagado ou sob efeito de entorpecente nos últimos 12 meses.|Foi considerado responsável pela perda de armamento da PMBA.|Portou arma de fogo da PMBA em atividade extraprofissional.|Possui outro impedimento legal? Se SIM, especificar." %}
-{% for criterio in lista.split %}{% endfor %}
-{% endwith %}
-{% endif %}
-{% if obj.etapa == "corset" %}
-{% for criterio in criterios_corset %}{% endfor %}
-{% endif %}
-{% if obj.etapa == "corset" %}
 <label>1. Responde apuração de roubo, furto ou extravio de arma de fogo?<select class="field" name="criterio_0" required><option value="">Selecione</option><option value="nao">Não</option><option value="sim">Sim</option></select></label>
 <label>2. Efetuou disparo de arma de fogo por negligência, imprudência ou imperícia nos últimos 12 meses?<select class="field" name="criterio_1" required><option value="">Selecione</option><option value="nao">Não</option><option value="sim">Sim</option></select></label>
 <label>3. Esteve portando arma de fogo alcoolizado, embriagado ou sob efeito de entorpecente nos últimos 12 meses?<select class="field" name="criterio_2" required><option value="">Selecione</option><option value="nao">Não</option><option value="sim">Sim</option></select></label>
 <label>4. Foi considerado responsável pela perda de armamento da PMBA?<select class="field" name="criterio_3" required><option value="">Selecione</option><option value="nao">Não</option><option value="sim">Sim</option></select></label>
 <label>5. Portou arma de fogo da PMBA em atividade extraprofissional?<select class="field" name="criterio_4" required><option value="">Selecione</option><option value="nao">Não</option><option value="sim">Sim</option></select></label>
 <label>6. Possui outro impedimento legal? Se SIM, especificar.<select class="field" name="criterio_5" required><option value="">Selecione</option><option value="nao">Não</option><option value="sim">Sim</option></select><textarea class="field" name="especificacao_5" rows="2" placeholder="Especifique o impedimento, se houver"></textarea></label>
-{% else %}
+{% elif obj.etapa == "saa" %}
+<h3>Despacho do Chefe do SSO/RH</h3>
 <label>1. Encontra-se no mau comportamento?<select class="field" name="criterio_0" required><option value="">Selecione</option><option value="nao">Não</option><option value="sim">Sim</option></select></label>
 <label>2. Encontra-se matriculado em curso de formação?<select class="field" name="criterio_1" required><option value="">Selecione</option><option value="nao">Não</option><option value="sim">Sim</option></select></label>
 <label>3. Possui recomendação médica de proibição ou restrição ao uso de arma de fogo?<select class="field" name="criterio_2" required><option value="">Selecione</option><option value="nao">Não</option><option value="sim">Sim</option></select></label>
 <label>4. Possui outro impedimento legal? Se SIM, especificar.<select class="field" name="criterio_3" required><option value="">Selecione</option><option value="nao">Não</option><option value="sim">Sim</option></select><textarea class="field" name="especificacao_3" rows="2" placeholder="Especifique o impedimento, se houver"></textarea></label>
-{% endif %}
 {% elif obj.etapa == "comandante" %}
 <label>Decisão<select class="field" name="decisao" required><option value="">Selecione</option><option value="sim">Deferir</option><option value="nao">Indeferir</option></select></label>
 {% endif %}
