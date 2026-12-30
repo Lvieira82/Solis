@@ -253,6 +253,21 @@ def perfil(request):
             return redirect("perfil")
     return render(request, "gestao/perfil.html", {"policial": policial, "perfil_usuario": perfil_usuario})
 
+def _unidade_do_solicitante(usuario):
+    policial = Policial.objects.select_related("unidade_organizacional").filter(user=usuario).first()
+    return policial.unidade_organizacional if policial else None
+
+
+def _usuario_pode_analisar_unidade(usuario, unidade):
+    if usuario.is_superuser or usuario.groups.filter(name="Administrador").exists():
+        return True
+    if not unidade:
+        return False
+    if unidade.responsavel_id == usuario.pk:
+        return True
+    return usuario.groups.filter(name__in=_grupos_etapa("spo")).exists()
+
+
 def _grupos_etapa(etapa):
     return {
         "spo": {"Chefe de seção", "Chefe de pelotão"},
@@ -366,10 +381,17 @@ def analisar_solicitacoes(request):
         etapas = ["spo", "subcomandante", "comandante"]
     if not etapas:
         return HttpResponseForbidden("Seu perfil não possui atribuição para analisar solicitações.")
-    pendentes = Solicitacao.objects.filter(etapa__in=etapas).select_related("solicitante").order_by("data_criacao")
+    pendentes = Solicitacao.objects.filter(etapa__in=etapas).select_related("solicitante", "unidade_origem").order_by("data_criacao")
+    abonos_pendentes = Abono.objects.filter(etapa__in=etapas, aceito_em__isnull=False).select_related("solicitante", "unidade_origem").order_by("data_criacao")
+    if "spo" in etapas and not (request.user.is_superuser or request.user.groups.filter(name="Administrador").exists()):
+        unidades_ids = UnidadeOrganizacional.objects.filter(responsavel=request.user).values_list("id", flat=True)
+        pendentes = pendentes.filter(unidade_origem_id__in=unidades_ids)
+        abonos_pendentes = abonos_pendentes.filter(unidade_origem_id__in=unidades_ids)
+    total = pendentes.count() + abonos_pendentes.count()
     return render(request, "gestao/analisar_solicitacoes.html", {
         "solicitacoes_pendentes": pendentes,
-        "total_pendentes": pendentes.count(),
+        "abonos_pendentes": abonos_pendentes,
+        "total_pendentes": total,
     })
 
 
@@ -530,8 +552,16 @@ def nova_solicitacao(request):
                         "form": form,
                         "policiais_disponiveis": Policial.objects.select_related("user").exclude(user=request.user).order_by("user__first_name"),
                     })
+                unidade_origem_abono = _unidade_do_solicitante(request.user)
+                if not unidade_origem_abono:
+                    messages.error(request, "Seu cadastro não possui seção ou pelotão organizacional vinculado. A Administração deve corrigir o vínculo antes do protocolo.")
+                    return render(request, "gestao/solicitacao_form.html", {
+                        "form": form,
+                        "policiais_disponiveis": Policial.objects.select_related("user").exclude(user=request.user).order_by("user__first_name"),
+                    })
                 abono = Abono.objects.create(
                     tipo=modalidade_abono, solicitante=request.user,
+                    unidade_origem=unidade_origem_abono, etapa="aguardando_aceite",
                     nome_solicitado=policial_abono.user.get_full_name() or policial_abono.user.get_username(),
                     email_solicitado=policial_abono.user.email,
                     matricula_solicitado=policial_abono.matricula,
@@ -725,10 +755,17 @@ def aceitar_abono(request, token):
             if email != obj.email_solicitado.lower():
                 messages.error(request, "O e-mail informado não corresponde ao destinatário do convite.")
                 return render(request, "gestao/aceite_abono.html", {"abono": obj})
-            obj.aceito_em = timezone.now()
-            obj.aceito_por = email
-            obj.status = "aceito"
-            obj.save(update_fields=["aceito_em", "aceito_por", "status"])
+            with transaction.atomic():
+                abono = Abono.objects.select_for_update().get(pk=obj.pk)
+                abono.aceito_em = timezone.now()
+                abono.aceito_por = email
+                abono.status = "aceito"
+                abono.etapa = "spo"
+                abono.save(update_fields=["aceito_em", "aceito_por", "status", "etapa"])
+                HistoricoTramitacao.objects.create(
+                    abono=abono, etapa="spo", unidade=abono.unidade_origem,
+                    resultado="encaminhado_apos_aceite",
+                )
             RegistroAuditoria.objects.create(acao="Aceite de abono", objeto=f"Abono {obj.protocolo}", detalhes=f"Aceite registrado para {email}")
             return render(request, "gestao/aceite_concluido.html", {"abono": obj})
     return render(request, "gestao/aceite_abono.html", {"abono": obj})
