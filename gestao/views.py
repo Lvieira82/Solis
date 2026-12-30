@@ -444,7 +444,8 @@ def detalhe_carga_fixa(request, pk):
             RegistroAuditoria.objects.create(usuario=request.user, acao="Tramitação de carga fixa", objeto=obj.protocolo, detalhes=f"Etapa concluída: {papel or 'Administração'}; próxima etapa: {obj.etapa}.")
         messages.success(request, "Etapa registrada e solicitação encaminhada.")
         return redirect("detalhe_carga_fixa", pk=pk)
-    return render(request, "gestao/carga_fixa_detalhe.html", {"obj": obj, "pode_atuar": admin or _usuario_responsavel_carga_fixa(request.user, obj.etapa), "papel": atribuicoes.get(obj.etapa)})
+    policial_solicitante = Policial.objects.filter(user=obj.solicitante).first()
+    return render(request, "gestao/carga_fixa_detalhe.html", {"obj": obj, "policial_solicitante": policial_solicitante, "pode_atuar": admin or _usuario_responsavel_carga_fixa(request.user, obj.etapa), "papel": atribuicoes.get(obj.etapa)})
 
 
 @login_required
