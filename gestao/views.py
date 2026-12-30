@@ -187,6 +187,11 @@ def verificar_codigo_recuperacao(request):
 
 
 def logout_view(request):
+    if request.user.is_authenticated:
+        RegistroAuditoria.objects.create(
+            usuario=request.user, acao="Encerramento de sessão",
+            objeto=request.user.get_username(), detalhes="Logout realizado."
+        )
     logout(request)
     return redirect("login")
 
@@ -318,8 +323,10 @@ def decidir_solicitacao(request, pk):
 
 
 @login_required
-@gestao_admin_required
+@login_required
 def consultar_auditoria(request):
+    if not request.user.is_staff:
+        return HttpResponseForbidden("Acesso restrito à administração.")
     registros = RegistroAuditoria.objects.select_related("usuario").order_by("-data_hora")
     termo = (request.GET.get("q") or "").strip()
     acao = (request.GET.get("acao") or "").strip()
