@@ -10,6 +10,7 @@
 <label>Posto / graduação *<select class="field" name="posto_graduacao" required><option value="">Selecione</option>{% for posto in postos %}<option value="{{ posto }}" {% if dados.posto_graduacao == posto %}selected{% endif %}>{{ posto }}</option>{% endfor %}</select></label>
 <label>E-mail institucional *<input class="field" type="email" name="email" value="{{ dados.email }}" required autocomplete="email"></label>
 <label>Unidade / OPM<input class="field" name="unidade" value="{{ dados.unidade|default:'95ª CIPM' }}"></label>
+<label>Seção / setor organizacional<select class="field" name="unidade_organizacional"><option value="">Não vinculado</option>{% for unidade in unidades_organizacionais %}<option value="{{ unidade.pk }}" {% if dados.unidade_organizacional|stringformat:"s" == unidade.pk|stringformat:"s" %}selected{% endif %}>{{ unidade.nome }}{% if unidade.superior %} — {{ unidade.superior.nome }}{% endif %}</option>{% endfor %}</select><small class="muted">Vincule o policial à seção, setor ou pelotão em que está lotado.</small></label>
 <label>Telefone<input class="field" name="telefone" value="{{ dados.telefone }}"></label>
 </div>
 <div class="user-level"><h2>Nível de acesso *</h2><p class="muted">O nível define as funcionalidades disponíveis para a conta.</p>
