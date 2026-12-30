@@ -5,6 +5,7 @@
 <section class="panel"><div class="table-wrap"><table><thead><tr><th>Protocolo</th><th>Solicitante</th><th>Tipo</th><th>Data</th><th>Etapa</th><th></th></tr></thead><tbody>
 {% for s in solicitacoes_pendentes %}<tr><td>{{ s.protocolo }}</td><td>{{ s.solicitante.get_full_name|default:s.solicitante.username }}</td><td>{{ s.tipo }}</td><td>{{ s.data_criacao|date:"d/m/Y H:i" }}</td><td>{{ s.get_etapa_display }}</td><td><a class="btn primary small" href="{% url 'detalhe_solicitacao' s.pk %}">Analisar</a></td></tr>
 {% empty %}<tr><td colspan="6" class="empty">Não há solicitações pendentes nesta etapa.</td></tr>{% endfor %}
+{% for c in cargas_fixas_pendentes %}<tr><td>{{ c.protocolo }}</td><td>{{ c.solicitante.get_full_name|default:c.solicitante.username }}</td><td>Carga fixa de material bélico</td><td>{{ c.criada_em|date:"d/m/Y H:i" }}</td><td>{{ c.get_etapa_display }}</td><td><a class="btn primary small" href="{% url 'detalhe_carga_fixa' c.pk %}">Analisar</a></td></tr>{% endfor %}
 {% for a in abonos_pendentes %}<tr><td>{{ a.protocolo }}</td><td>{{ a.solicitante.get_full_name|default:a.solicitante.username }}</td><td>Abono de serviço</td><td>{{ a.data_criacao|date:"d/m/Y H:i" }}</td><td>{{ a.get_etapa_display|default:a.etapa }}</td><td><a class="btn primary small" href="{% url "detalhe_abono" a.pk %}">Analisar</a></td></tr>{% endfor %}
 </tbody></table></div></section>
 {% endblock %}
