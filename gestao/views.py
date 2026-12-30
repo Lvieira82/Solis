@@ -1659,7 +1659,8 @@ def conceder_dispensas(request):
         fim = request.POST.get("prazo_fim") or None
         bloqueio_inicio = request.POST.get("bloqueio_inicio") or None
         bloqueio_fim = request.POST.get("bloqueio_fim") or None
-        policial = policiais.filter(matricula=matricula).first()
+        todos = matricula == "__TODOS__"
+        policial = policiais.filter(matricula=matricula).first() if not todos else None
         erros = []
         try:
             quantidade = int(quantidade)
@@ -1668,8 +1669,10 @@ def conceder_dispensas(request):
         except (TypeError, ValueError):
             quantidade = 0
             erros.append("Informe uma quantidade de dispensas maior que zero.")
-        if not policial:
+        if not todos and not policial:
             erros.append("Matrícula não encontrada.")
+        if todos and not policiais.exists():
+            erros.append("Não há policiais cadastrados para receber a concessão.")
         if not motivo:
             erros.append("Informe o motivo da concessão.")
         if modalidade == "periodo" and (not inicio or not fim or inicio > fim):
@@ -1689,9 +1692,18 @@ def conceder_dispensas(request):
                     prazo_fim=fim if modalidade == "periodo" else None,
                     bloqueio_inicio=bloqueio_inicio, bloqueio_fim=bloqueio_fim,
                 )
-                CreditoDispensa.objects.create(concessao=concessao, policial=policial, quantidade_concedida=quantidade)
-                RegistroAuditoria.objects.create(usuario=request.user, acao="Concessão de dispensas", objeto=policial.matricula, detalhes=f"{quantidade} crédito(s); motivo: {motivo}")
-            messages.success(request, f"{quantidade} dispensa(s) concedida(s) a {policial.user.get_full_name() or policial.matricula}.")
+                destinatarios = list(policiais) if todos else [policial]
+                for destinatario in destinatarios:
+                    CreditoDispensa.objects.create(concessao=concessao, policial=destinatario, quantidade_concedida=quantidade)
+                    RegistroAuditoria.objects.create(
+                        usuario=request.user, acao="Concessão de dispensas",
+                        objeto=destinatario.matricula,
+                        detalhes=f"{quantidade} crédito(s); motivo: {motivo}; concessão em lote: {'sim' if todos else 'não'}",
+                    )
+            if todos:
+                messages.success(request, f"{quantidade} dispensa(s) concedida(s) individualmente a {len(destinatarios)} policiais.")
+            else:
+                messages.success(request, f"{quantidade} dispensa(s) concedida(s) a {policial.user.get_full_name() or policial.matricula}.")
             return redirect("conceder_dispensas")
     creditos = CreditoDispensa.objects.select_related("policial__user", "concessao").order_by("-criado_em")[:40]
     return render(request, "gestao/conceder_dispensas.html", {"policiais": policiais, "creditos": creditos})
