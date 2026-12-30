@@ -14,7 +14,7 @@
 <form method="post" action="{% url 'decidir_solicitacao' obj.pk %}">{% csrf_token %}
 <label>Parecer / justificativa<textarea class="field" name="parecer" rows="4" required placeholder="Registre a análise e a fundamentação da decisão."></textarea></label>
 <label>Senha do sistema<input class="field" type="password" name="senha" required autocomplete="current-password" placeholder="Digite sua senha para confirmar a decisão"></label>
-<div class="form-actions"><button class="btn primary" name="decisao" value="autorizar">Autorizar e encaminhar</button><button class="btn danger" name="decisao" value="negar" onclick="return confirm('Confirma o indeferimento desta solicitação?')">Negar solicitação</button></div>
+<div class="form-actions"><button class="btn primary" name="decisao" value="autorizar">Deferir / encaminhar</button><button class="btn danger" name="decisao" value="negar" onclick="return confirm('Confirma o indeferimento desta solicitação?')">Negar solicitação</button></div>
 </form></section>
 {% else %}
 {% if obj.parecer_spo %}<section class="panel"><b>Parecer do chefe imediato:</b><p>{{ obj.parecer_spo }}</p></section>{% endif %}
