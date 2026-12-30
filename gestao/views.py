@@ -320,7 +320,6 @@ def nova_carga_fixa(request):
     return render(request, "gestao/carga_fixa_form.html")
 
 
-@login_required
 def _usuario_responsavel_carga_fixa(usuario, etapa=None):
     """Identifica o autorizador pela atribuição funcional, sem depender da lotação do solicitante."""
     grupos = set(usuario.groups.values_list("name", flat=True))
