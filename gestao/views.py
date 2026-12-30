@@ -23,7 +23,7 @@ from django.urls import reverse
 from django.utils.http import url_has_allowed_host_and_scheme
 from django.utils import timezone
 from .forms import SolicitacaoForm, AbonoForm
-from .models import Solicitacao, Abono, Policial, PerfilUsuario, RegistroAuditoria, TipoSolicitacao, CodigoRecuperacaoSenha, AnexoSolicitacao, TramitacaoSolicitacao, CodigoAssinatura, AssinaturaEletronica, ConcessaoDispensa, CreditoDispensa, EscalaServico, EscalaPolicial, UtilizacaoDispensa, ImportacaoEscala, CodigoJornada
+from .models import Solicitacao, Abono, Policial, PerfilUsuario, RegistroAuditoria, TipoSolicitacao, CodigoRecuperacaoSenha, AnexoSolicitacao, TramitacaoSolicitacao, CodigoAssinatura, AssinaturaEletronica, ConcessaoDispensa, CreditoDispensa, EscalaServico, EscalaPolicial, UtilizacaoDispensa, ImportacaoEscala, CodigoJornada, UnidadeOrganizacional
 from .notifications import enviar_whatsapp_modelo
 
 def login_view(request):
@@ -778,6 +778,10 @@ def _salvar_usuario(request, usuario=None):
         posto = request.POST.get("posto_graduacao", "").strip()
         unidade = request.POST.get("unidade", "95ª CIPM").strip() or "95ª CIPM"
         telefone = request.POST.get("telefone", "").strip()
+        unidade_organizacional_id = request.POST.get("unidade_organizacional", "").strip()
+        unidade_organizacional = None
+        if unidade_organizacional_id:
+            unidade_organizacional = UnidadeOrganizacional.objects.filter(pk=unidade_organizacional_id, ativa=True).first()
 
         erros = []
         if not matricula.isdigit() or len(matricula) != 8:
@@ -791,6 +795,8 @@ def _salvar_usuario(request, usuario=None):
             erros.append("Selecione um posto ou graduação válido.")
         if nivel not in [item[0] for item in ROLE_CHOICES]:
             erros.append("Selecione um nível de acesso válido.")
+        if unidade_organizacional_id and unidade_organizacional is None:
+            erros.append("A unidade organizacional selecionada não existe ou está inativa.")
 
         # A matrícula passa a ser o próprio username de autenticação.
         usuario_com_username = User.objects.filter(username__iexact=matricula)
@@ -833,6 +839,7 @@ def _salvar_usuario(request, usuario=None):
                     "posto_graduacao": posto,
                     "unidade": unidade,
                     "telefone": telefone,
+                    "unidade_organizacional": unidade_organizacional,
                 },
             )
 
@@ -840,7 +847,7 @@ def _salvar_usuario(request, usuario=None):
                 usuario=request.user,
                 acao="Cadastro/edição de usuário",
                 objeto=matricula,
-                detalhes=f"Nível: {nivel}; Pelotão: {pelotao.zfill(2)}",
+                detalhes=f"Nível: {nivel}; Pelotão: {pelotao.zfill(2)}; Seção: {unidade_organizacional or \"Não informada\"}",
             )
 
             if not editando:
