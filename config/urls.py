@@ -28,7 +28,7 @@ urlpatterns = [
     path(
         "accounts/password-reset/concluido/",
         auth_views.PasswordResetCompleteView.as_view(
-            template_name="gestao/registration/password_reset_complete.html"
+            template_name="registration/password_reset_complete.html"
         ),
         name="password_reset_complete",
     ),
