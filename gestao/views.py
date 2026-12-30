@@ -405,8 +405,9 @@ def analisar_solicitacoes(request):
     # A decisão final do Comandante (deferimento ou indeferimento) encerra
     # definitivamente a tramitação e remove o processo das filas de todos.
     etapas_ativas = ("spo", "subcomandante", "comandante")
+    etapas_visiveis = [etapa for etapa in etapas if etapa in etapas_ativas]
     pendentes = (
-        Solicitacao.objects.filter(etapa__in=etapas, etapa__in=etapas_ativas)
+        Solicitacao.objects.filter(etapa__in=etapas_visiveis)
         .select_related("solicitante", "unidade_origem")
         .order_by("data_criacao")
         .exclude(etapa__in=("concluida", "indeferida"))
@@ -414,8 +415,7 @@ def analisar_solicitacoes(request):
         .exclude(tramitacao__status_aceite="recusada")
     )
     abonos_pendentes = (
-        Abono.objects.filter(etapa__in=etapas, aceito_em__isnull=False)
-        .filter(etapa__in=etapas_ativas)
+        Abono.objects.filter(etapa__in=etapas_visiveis, aceito_em__isnull=False)
         .exclude(etapa__in=("concluida", "indeferida"))
         .select_related("solicitante", "unidade_origem")
         .order_by("data_criacao")
