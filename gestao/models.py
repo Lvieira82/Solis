@@ -343,7 +343,7 @@ class SolicitacaoCargaFixa(models.Model):
     ETAPAS = [
         ("smp", "Aguardando disponibilidade da SMP"),
         ("corset", "Aguardando parecer da CORSET"),
-        ("saa", "Aguardando parecer da SAA"),
+        ("saa", "Aguardando parecer do SSO/RH"),
         ("comandante", "Aguardando decisão do Comandante"),
         ("concluida", "Concluída"),
         ("encerrada", "Encerrada por indisponibilidade"),
