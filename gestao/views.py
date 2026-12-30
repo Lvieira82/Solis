@@ -745,6 +745,14 @@ def dashboard(request):
     creditos_dispensa = CreditoDispensa.objects.select_related("concessao").filter(policial=policial).order_by("-criado_em") if policial else CreditoDispensa.objects.none()
     saldo_dispensas = sum(c.saldo for c in creditos_dispensa)
     permutas_responder = Solicitacao.objects.filter(tramitacao__solicitado=request.user, tramitacao__status_aceite="aguardando").select_related("solicitante").order_by("-data_criacao")
+    abonos_responder = Abono.objects.none()
+    if policial:
+        abonos_responder = Abono.objects.filter(
+            Q(matricula_solicitado__iexact=policial.matricula) |
+            Q(email_solicitado__iexact=request.user.email),
+            status="aguardando_aceite",
+            aceito_em__isnull=True,
+        ).select_related("solicitante").order_by("-data_criacao")
     return render(request, "gestao/dashboard.html", {
         "solicitacoes": minhas[:8], "abonos": abonos[:8],
         "historico": sorted(
@@ -774,6 +782,7 @@ def dashboard(request):
         "creditos_dispensa": creditos_dispensa,
         "saldo_dispensas": saldo_dispensas,
         "permutas_responder": permutas_responder,
+        "abonos_responder": abonos_responder,
     })
 
 @login_required
