@@ -477,16 +477,24 @@ def analisar_solicitacoes(request):
         ("subcomandante", {"Subcomandante"}),
         ("comandante", {"Comandante"}),
     ] if grupos.intersection(nomes)]
-    administrador = request.user.is_superuser or "Administrador" in grupos
+    administrador = request.user.is_superuser or request.user.is_staff or "Administrador" in grupos
     comandante = "Comandante" in grupos
     if administrador:
         etapas = ["spo", "subcomandante", "comandante"]
-    if not etapas:
+
+    # Carga fixa aparece nesta fila somente para a chefia responsável pela etapa atual.
+    carga_fixa_pendente = SolicitacaoCargaFixa.objects.none()
+    if administrador:
+        carga_fixa_pendente = SolicitacaoCargaFixa.objects.exclude(etapa__in=("concluida", "encerrada", "indeferida"))
+    else:
+        etapas_carga = [codigo for codigo in ("smp", "corset", "saa", "comandante")
+                        if _usuario_responsavel_carga_fixa(request.user, codigo)]
+        if etapas_carga:
+            carga_fixa_pendente = SolicitacaoCargaFixa.objects.filter(etapa__in=etapas_carga)
+
+    if not etapas and not carga_fixa_pendente.exists():
         return HttpResponseForbidden("Seu perfil não possui atribuição para analisar solicitações.")
 
-    # A fila de análise contém exclusivamente processos em etapa ativa.
-    # A decisão final do Comandante (deferimento ou indeferimento) encerra
-    # definitivamente a tramitação e remove o processo das filas de todos.
     etapas_ativas = ("spo", "subcomandante", "comandante")
     etapas_visiveis = [etapa for etapa in etapas if etapa in etapas_ativas]
     if comandante or administrador:
@@ -497,42 +505,25 @@ def analisar_solicitacoes(request):
         .order_by("data_criacao")
         .exclude(etapa__in=("concluida", "indeferida"))
         .exclude(tramitacao__status_aceite="recusada")
-    )
+    ) if etapas_visiveis else Solicitacao.objects.none()
+
     abonos_filtro = {"etapa__in": etapas_visiveis}
     if not (comandante or administrador):
         abonos_filtro["aceito_em__isnull"] = False
     abonos_pendentes = (
         Abono.objects.filter(Q(**abonos_filtro) | Q(etapa="aguardando_aceite")) if comandante else Abono.objects.filter(**abonos_filtro)
-        .exclude(etapa__in=("concluida", "indeferida"))
-        .select_related("solicitante", "unidade_origem")
-        .order_by("data_criacao")
-    )
+    ).exclude(etapa__in=("concluida", "indeferida")).select_related("solicitante", "unidade_origem").order_by("data_criacao") if etapas_visiveis else Abono.objects.none()
 
     if "spo" in etapas and not administrador and not comandante:
         policial_chefe = Policial.objects.select_related("unidade_organizacional").filter(user=request.user).first()
         unidade_funcional = policial_chefe.unidade_organizacional if policial_chefe else None
-        unidades_chefiadas = list(
-            UnidadeOrganizacional.objects.filter(responsavel=request.user, ativa=True)
-            .values("id", "tipo")
-        )
-        # Compatibilidade com cadastros em que a unidade está vinculada ao
-        # Policial, mas o campo responsavel da unidade ainda não foi preenchido.
+        unidades_chefiadas = list(UnidadeOrganizacional.objects.filter(responsavel=request.user, ativa=True).values("id", "tipo"))
         if unidade_funcional and not any(item["id"] == unidade_funcional.pk for item in unidades_chefiadas):
             unidades_chefiadas.append({"id": unidade_funcional.pk, "tipo": unidade_funcional.tipo})
         unidades_ids = {unidade["id"] for unidade in unidades_chefiadas}
-
-        # O chefe de uma seção (ex.: SPO) também analisa solicitações
-        # originadas nos pelotões subordinados a essa seção. O chefe de
-        # pelotão continua restrito ao próprio pelotão.
-        secoes_ids = {
-            unidade["id"] for unidade in unidades_chefiadas
-            if unidade["tipo"] == "secao"
-        }
+        secoes_ids = {unidade["id"] for unidade in unidades_chefiadas if unidade["tipo"] == "secao"}
         if secoes_ids:
-            hierarquia = list(
-                UnidadeOrganizacional.objects.filter(ativa=True)
-                .values_list("id", "superior_id")
-            )
+            hierarquia = list(UnidadeOrganizacional.objects.filter(ativa=True).values_list("id", "superior_id"))
             alterado = True
             while alterado:
                 alterado = False
@@ -540,14 +531,14 @@ def analisar_solicitacoes(request):
                     if superior_id in unidades_ids and unidade_id not in unidades_ids:
                         unidades_ids.add(unidade_id)
                         alterado = True
-
         pendentes = pendentes.filter(unidade_origem_id__in=unidades_ids)
         abonos_pendentes = abonos_pendentes.filter(unidade_origem_id__in=unidades_ids)
 
-    total = pendentes.count() + abonos_pendentes.count()
+    total = pendentes.count() + abonos_pendentes.count() + carga_fixa_pendente.count()
     return render(request, "gestao/analisar_solicitacoes.html", {
         "solicitacoes_pendentes": pendentes,
         "abonos_pendentes": abonos_pendentes,
+        "cargas_fixas_pendentes": carga_fixa_pendente,
         "total_pendentes": total,
     })
 
