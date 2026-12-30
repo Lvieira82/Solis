@@ -473,6 +473,165 @@ def detalhe_abono(request, pk):
     return render(request, "gestao/detalhe_abono.html", {"obj": obj, "pode_analisar": pode})
 
 
+
+@login_required
+def pdf_abono(request, pk):
+    """Gera o documento PDF de abono com dados e histórico de tramitação."""
+    obj = get_object_or_404(
+        Abono.objects.select_related("solicitante", "unidade_origem"),
+        pk=pk,
+    )
+    participa = HistoricoTramitacao.objects.filter(
+        abono=obj, responsavel=request.user
+    ).exists()
+    if not (request.user.is_staff or obj.solicitante_id == request.user.pk or participa):
+        return HttpResponseForbidden("Acesso não autorizado.")
+
+    try:
+        from io import BytesIO
+        from xml.sax.saxutils import escape
+        from django.contrib.staticfiles import finders
+        from reportlab.lib.enums import TA_CENTER, TA_JUSTIFY
+        from reportlab.lib import colors
+        from reportlab.lib.pagesizes import A4
+        from reportlab.lib.styles import getSampleStyleSheet, ParagraphStyle
+        from reportlab.lib.units import mm
+        from reportlab.platypus import SimpleDocTemplate, Paragraph, Spacer, HRFlowable, Image, Table, TableStyle
+    except ImportError:
+        return HttpResponse("Biblioteca de geração de PDF indisponível no servidor.", status=503)
+
+    def safe(value):
+        return escape(str(value or "Não informado"))
+
+    try:
+        historico = list(
+            HistoricoTramitacao.objects.filter(abono=obj)
+            .select_related("responsavel", "unidade")
+            .order_by("iniciado_em", "id")
+        )
+        styles = getSampleStyleSheet()
+        styles.add(ParagraphStyle(
+            name="AbonoCabecalho", parent=styles["Title"],
+            fontName="Helvetica-Bold", fontSize=13, leading=16,
+            alignment=TA_CENTER, spaceAfter=4,
+        ))
+        styles.add(ParagraphStyle(
+            name="AbonoSub", parent=styles["Normal"],
+            fontName="Helvetica-Bold", fontSize=9, leading=12,
+            alignment=TA_CENTER, spaceAfter=2,
+        ))
+        styles.add(ParagraphStyle(
+            name="AbonoCorpo", parent=styles["BodyText"],
+            fontName="Helvetica", fontSize=9, leading=14,
+            alignment=TA_JUSTIFY, spaceAfter=6,
+        ))
+        styles.add(ParagraphStyle(
+            name="AbonoPequeno", parent=styles["Normal"],
+            fontName="Helvetica", fontSize=8, leading=11,
+        ))
+
+        buffer = BytesIO()
+        doc = SimpleDocTemplate(
+            buffer, pagesize=A4, rightMargin=20*mm, leftMargin=20*mm,
+            topMargin=15*mm, bottomMargin=18*mm,
+            title=f"Abono {obj.protocolo}", author="SOLIS - 95ª CIPM",
+        )
+        story = []
+        logo_path = finders.find("logos/brasao_95cipm.webp")
+        if logo_path:
+            logo = Image(logo_path, width=24*mm, height=24*mm, kind="proportional")
+            logo.hAlign = "CENTER"
+            story.extend([logo, Spacer(1, 5)])
+        story.extend([
+            Paragraph("POLÍCIA MILITAR DA BAHIA", styles["AbonoCabecalho"]),
+            Paragraph("COMANDO DE POLICIAMENTO DA REGIÃO LITORAL NORTE", styles["AbonoSub"]),
+            Paragraph("95ª CIPM / CATU", styles["AbonoSub"]),
+            Spacer(1, 9),
+            HRFlowable(width="100%", thickness=1, color=colors.HexColor("#907c64")),
+            Spacer(1, 12),
+            Paragraph("SOLICITAÇÃO DE ABONO DE SERVIÇO", styles["AbonoCabecalho"]),
+            Paragraph(f"<b>PROTOCOLO:</b> {safe(obj.protocolo)}", styles["Normal"]),
+            Paragraph(f"<b>DATA DO REGISTRO:</b> {timezone.localtime(obj.data_criacao).strftime('%d/%m/%Y %H:%M')}", styles["Normal"]),
+            Spacer(1, 9),
+            Paragraph("<b>1. IDENTIFICAÇÃO</b>", styles["Heading3"]),
+            Paragraph(f"<b>Solicitante:</b> {safe(obj.solicitante.get_full_name() or obj.solicitante.get_username())}", styles["Normal"]),
+            Paragraph(f"<b>Matrícula do solicitante:</b> {safe(Policial.objects.filter(user=obj.solicitante).values_list('matricula', flat=True).first() or obj.solicitante.get_username())}", styles["Normal"]),
+            Paragraph(f"<b>Policial indicado:</b> {safe(obj.nome_solicitado)}", styles["Normal"]),
+            Paragraph(f"<b>Matrícula do indicado:</b> {safe(obj.matricula_solicitado)}", styles["Normal"]),
+            Paragraph(f"<b>Unidade de origem:</b> {safe(obj.unidade_origem)}", styles["Normal"]),
+            Paragraph(f"<b>Modalidade:</b> {safe(obj.get_tipo_display())}", styles["Normal"]),
+            Paragraph(f"<b>Data do serviço:</b> {obj.data_servico.strftime('%d/%m/%Y') if obj.data_servico else 'Não informada'}", styles["Normal"]),
+            Spacer(1, 9),
+            Paragraph("<b>2. DADOS DO SERVIÇO / MOTIVO</b>", styles["Heading3"]),
+            Paragraph(safe(obj.dados_servico).replace("\n", "<br/>"), styles["AbonoCorpo"]),
+            Spacer(1, 8),
+            Paragraph("<b>3. MANIFESTAÇÕES E DECISÃO</b>", styles["Heading3"]),
+        ])
+
+        pareceres = [
+            ("Chefe responsável / SPO", obj.parecer_chefe),
+            ("Subcomandante", obj.parecer_subcomandante),
+            ("Comandante", obj.decisao_comandante),
+        ]
+        for titulo, parecer in pareceres:
+            story.append(Paragraph(f"<b>{titulo}:</b>", styles["Normal"]))
+            story.append(Paragraph(safe(parecer).replace("\n", "<br/>"), styles["AbonoCorpo"]))
+
+        story.append(Spacer(1, 5))
+        story.append(Paragraph("<b>4. HISTÓRICO DE TRAMITAÇÃO</b>", styles["Heading3"]))
+        dados = [["Etapa", "Responsável", "Resultado", "Data"]]
+        for item in historico:
+            responsavel = (
+                item.responsavel.get_full_name() or item.responsavel.get_username()
+                if item.responsavel else "Não identificado"
+            )
+            data_evento = timezone.localtime(item.encerrado_em or item.iniciado_em).strftime("%d/%m/%Y %H:%M")
+            dados.append([
+                item.get_etapa_display() if hasattr(item, "get_etapa_display") else item.etapa,
+                responsavel,
+                item.resultado,
+                data_evento,
+            ])
+        tabela = Table(dados, colWidths=[34*mm, 53*mm, 35*mm, 38*mm], repeatRows=1)
+        tabela.setStyle(TableStyle([
+            ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#e8e3dc")),
+            ("FONTNAME", (0, 0), (-1, 0), "Helvetica-Bold"),
+            ("FONTNAME", (0, 1), (-1, -1), "Helvetica"),
+            ("FONTSIZE", (0, 0), (-1, -1), 7),
+            ("LEADING", (0, 0), (-1, -1), 9),
+            ("GRID", (0, 0), (-1, -1), 0.4, colors.grey),
+            ("VALIGN", (0, 0), (-1, -1), "TOP"),
+            ("LEFTPADDING", (0, 0), (-1, -1), 5),
+            ("RIGHTPADDING", (0, 0), (-1, -1), 5),
+            ("TOPPADDING", (0, 0), (-1, -1), 5),
+            ("BOTTOMPADDING", (0, 0), (-1, -1), 5),
+        ]))
+        story.extend([tabela, Spacer(1, 12)])
+        status = "DEFERIDO" if obj.etapa == "concluida" else ("INDEFERIDO" if obj.etapa == "indeferida" else obj.get_status_display() if hasattr(obj, "get_status_display") else obj.status)
+        story.extend([
+            Paragraph(f"<b>SITUAÇÃO FINAL:</b> {safe(status)}", styles["Normal"]),
+            Spacer(1, 10),
+            Paragraph(
+                "Documento gerado pelo SOLIS para consulta e impressão. "
+                "A geração deste PDF não representa, por si só, assinatura eletrônica "
+                "ou certificação digital dos responsáveis.",
+                styles["AbonoPequeno"],
+            ),
+            Paragraph(f"Gerado em {timezone.localtime(timezone.now()).strftime('%d/%m/%Y às %H:%M:%S')}.", styles["AbonoPequeno"]),
+        ])
+        doc.build(story)
+        pdf = buffer.getvalue()
+        if not pdf.startswith(b"%PDF-"):
+            raise ValueError("O gerador não produziu um PDF válido.")
+    except Exception:
+        logger.exception("Erro ao gerar PDF do abono %s", obj.pk)
+        return HttpResponse("Não foi possível gerar o PDF deste abono. O erro foi registrado.", status=500)
+
+    response = HttpResponse(pdf, content_type="application/pdf")
+    response["Content-Disposition"] = f'inline; filename="SOLIS_ABONO_{str(obj.protocolo)}.pdf"'
+    return response
+
+
 def _enviar_email_resultado_final(destinatarios, assunto, protocolo, tipo, dados_servico, status_final):
     """Notifica as partes envolvidas quando uma solicitação recebe decisão final."""
     emails = sorted({(email or "").strip() for email in destinatarios if (email or "").strip()})
