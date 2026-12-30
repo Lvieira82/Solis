@@ -367,7 +367,7 @@ def detalhe_carga_fixa(request, pk):
     obj = get_object_or_404(SolicitacaoCargaFixa.objects.select_related("solicitante"), pk=pk)
     grupos = set(request.user.groups.values_list("name", flat=True))
     admin = request.user.is_superuser or request.user.is_staff or "Administrador" in grupos
-    atribuicoes = {"smp": "SMP", "corset": "CORSET", "saa": "SAA", "comandante": "Comandante"}
+    atribuicoes = {"smp": "SMP", "corset": "CORSET", "saa": "SSO/RH", "comandante": "Comandante"}
     pode_ver = admin or obj.solicitante_id == request.user.pk or _usuario_responsavel_carga_fixa(request.user)
     if not pode_ver:
         return HttpResponseForbidden("Acesso não autorizado.")
