@@ -1,0 +1,7 @@
+{% extends 'gestao/base.html' %}{% block content %}
+<a class="back" href="{% url 'dashboard' %}">← Voltar ao painel</a><div class="page-heading"><h1>Solicitação de Carga Fixa de Material Bélico</h1><p class="muted">Informe cada material e a quantidade pretendida. O pedido será encaminhado à SMP.</p></div>
+<section class="panel"><form method="post">{% csrf_token %}
+<div id="itens"><div class="form-grid item"><label>Material / descrição<input class="field" name="item_nome[]" required></label><label>Quantidade<input class="field" type="number" min="1" step="1" name="item_quantidade[]" required></label></div></div>
+<button class="btn secondary" type="button" onclick="const d=document.createElement('div');d.className='form-grid item';d.innerHTML='<label>Material / descrição<input class=field name=item_nome[] required></label><label>Quantidade<input class=field type=number min=1 step=1 name=item_quantidade[] required></label>';document.getElementById('itens').appendChild(d)">＋ Adicionar item</button>
+<label>Justificativa / finalidade<textarea class="field" name="descricao" rows="5"></textarea></label>
+<div class="form-actions"><a class="btn secondary" href="{% url 'dashboard' %}">Cancelar</a><button class="btn primary">Protocolar solicitação</button></div></form></section>{% endblock %}
