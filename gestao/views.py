@@ -381,7 +381,7 @@ def analisar_solicitacoes(request):
         etapas = ["spo", "subcomandante", "comandante"]
     if not etapas:
         return HttpResponseForbidden("Seu perfil não possui atribuição para analisar solicitações.")
-    pendentes = Solicitacao.objects.filter(etapa__in=etapas).select_related("solicitante", "unidade_origem").order_by("data_criacao")
+    pendentes = Solicitacao.objects.filter(etapa__in=etapas).select_related("solicitante", "unidade_origem").order_by("data_criacao").exclude(tramitacao__status_aceite="aguardando").exclude(tramitacao__status_aceite="recusada")
     abonos_pendentes = Abono.objects.filter(etapa__in=etapas, aceito_em__isnull=False).select_related("solicitante", "unidade_origem").order_by("data_criacao")
     if "spo" in etapas and not (request.user.is_superuser or request.user.groups.filter(name="Administrador").exists()):
         unidades_ids = UnidadeOrganizacional.objects.filter(responsavel=request.user).values_list("id", flat=True)
@@ -464,9 +464,12 @@ def decidir_solicitacao(request, pk):
     obj = get_object_or_404(Solicitacao, pk=pk)
     etapa = obj.etapa
     grupos = set(request.user.groups.values_list("name", flat=True))
-    if not grupos.intersection(_grupos_etapa(etapa)):
-        if not (request.user.is_superuser or request.user.groups.filter(name="Administrador").exists()):
-            return HttpResponseForbidden("Você não pode analisar esta etapa.")
+    autorizado = (
+        _usuario_pode_analisar_unidade(request.user, obj.unidade_origem)
+        if etapa == "spo" else bool(grupos.intersection(_grupos_etapa(etapa)))
+    )
+    if not autorizado:
+        return HttpResponseForbidden("Você não pode analisar esta etapa.")
     decisao = request.POST.get("decisao", "").strip()
     parecer = request.POST.get("parecer", "").strip()
     if decisao not in ("autorizar", "negar") or not parecer:
@@ -701,6 +704,7 @@ def nova_solicitacao(request):
                 obj = form.save(commit=False)
                 obj.solicitante = request.user
                 obj.protocolo = protocolo
+                obj.unidade_origem = policial.unidade_organizacional
                 obj.save()
                 solicitado_id = request.POST.get("solicitado_id", "").strip()
                 eh_permuta = "permuta" in obj.tipo.lower()
@@ -842,7 +846,10 @@ def detalhe_solicitacao(request, pk):
         "subcomandante": {"Subcomandante"},
         "comandante": {"Comandante"},
     }
-    pode_analisar = obj.etapa in etapa_grupos and bool(grupos.intersection(etapa_grupos[obj.etapa]))
+    pode_analisar = obj.etapa in etapa_grupos and (
+        _usuario_pode_analisar_unidade(request.user, obj.unidade_origem)
+        if obj.etapa == "spo" else bool(grupos.intersection(etapa_grupos[obj.etapa]))
+    )
     participa = obj.solicitante_id == request.user.pk or request.user.is_staff or (tramitacao and tramitacao.solicitado_id == request.user.pk) or pode_analisar
     if not participa:
         return HttpResponseForbidden("Acesso não autorizado.")
@@ -1621,6 +1628,8 @@ def aceitar_permutas(request, pk):
             tramitacao.status_aceite = "aceita"
             tramitacao.aceite_em = assinado_em
             tramitacao.save(update_fields=["status_aceite", "aceite_em"])
+            obj.etapa = "spo"
+            obj.save(update_fields=["etapa"])
             RegistroAuditoria.objects.create(
                 usuario=request.user, acao="Aceite e assinatura eletrônica da permuta",
                 objeto=obj.protocolo, detalhes=f"Código validado; hash {registro_hash}"
