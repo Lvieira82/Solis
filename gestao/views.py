@@ -473,8 +473,6 @@ def detalhe_abono(request, pk):
     return render(request, "gestao/detalhe_abono.html", {"obj": obj, "pode_analisar": pode})
 
 
-@login_required
-
 def _enviar_email_resultado_final(destinatarios, assunto, protocolo, tipo, dados_servico, status_final):
     """Notifica as partes envolvidas quando uma solicitação recebe decisão final."""
     emails = sorted({(email or "").strip() for email in destinatarios if (email or "").strip()})
