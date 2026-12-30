@@ -1085,6 +1085,7 @@ def admin_cadastros(request):
         "Licença-prêmio",
         "Outras",
         "Permuta de serviço",
+        "Solicitação de Carga Fixa de Material Bélico",
     ]
     for nome in iniciais:
         TipoSolicitacao.objects.get_or_create(nome=nome)
