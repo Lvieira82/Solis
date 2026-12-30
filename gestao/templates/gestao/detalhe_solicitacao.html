@@ -47,17 +47,28 @@
 </section>
 {% endif %}
 {% if not obj.tramitacao or not obj.tramitacao.exige_aceite or obj.tramitacao.status_aceite == "aceita" %}
-<h3>Assinaturas eletrônicas</h3>{% for assinatura in obj.assinaturas.all %}<p><b>{{ assinatura.posto_graduacao }} {{ assinatura.nome_completo }}</b><br>{{ assinatura.cargo }} · {{ assinatura.assinado_em|date:"d/m/Y H:i" }}<br><small>Hash: {{ assinatura.registro_hash|slice:":16" }}…</small></p>{% empty %}<p class="muted">Nenhuma assinatura registrada.</p>{% endfor %}{% if obj.tramitacao and obj.tramitacao.exige_aceite %}
+<h3>Assinaturas eletrônicas</h3>
+{% for assinatura in obj.assinaturas.all %}
+<p><b>{{ assinatura.posto_graduacao }} {{ assinatura.nome_completo }}</b><br>{{ assinatura.cargo }} · {{ assinatura.assinado_em|date:"d/m/Y H:i" }}<br><small>Hash: {{ assinatura.registro_hash|slice:":16" }}…</small></p>
+{% empty %}<p class="muted">Nenhuma assinatura registrada.</p>{% endfor %}
+{% if obj.tramitacao and obj.tramitacao.exige_aceite %}
 {% if obj.solicitante_id == user.id %}<p class="muted">Sua parte foi concluída. Não é necessário realizar nova assinatura ou confirmação. Aguarde a análise e a liberação do Comandante.</p>{% endif %}
-{% else %}
-<form method="post" action="{% url "assinar_solicitacao" obj.pk %}">{% csrf_token %}<label>Senha de acesso<input class="field" type="password" name="senha" required autocomplete="current-password"></label>{% if codigo_pendente %}<label>Código enviado ao e-mail<input class="field" name="codigo" inputmode="numeric" maxlength="6" pattern="[0-9]{6}" required></label><button class="btn primary">Confirmar assinatura</button>{% else %}<button class="btn primary">Solicitar código e assinar</button>{% endif %}</form>
+{% elif not pode_analisar %}
+<form method="post" action="{% url "assinar_solicitacao" obj.pk %}">{% csrf_token %}
+<label>Senha de acesso<input class="field" type="password" name="senha" required autocomplete="current-password"></label>
+{% if codigo_pendente %}<label>Código enviado ao e-mail<input class="field" name="codigo" inputmode="numeric" maxlength="6" pattern="[0-9]{6}" required></label><button class="btn primary">Confirmar assinatura</button>{% else %}<button class="btn primary">Solicitar código e assinar</button>{% endif %}
+</form>
 {% endif %}{% endif %}
 <h3>Comprovantes anexados</h3>
 {% with anexos=obj.anexos.all %}
 {% if anexos %}
-<ul>{% for anexo in anexos %}<li><a href="{% url 'baixar_anexo_solicitacao' obj.pk anexo.pk %}">{{ anexo.nome_original }}</a> — {{ anexo.enviado_em|date:"d/m/Y H:i" }}</li>{% endfor %}</ul>
+<ul class="attachments">{% for anexo in anexos %}
+<li style="display:flex;align-items:center;gap:12px;justify-content:space-between">
+<span>{{ anexo.nome_original }} <small class="muted">— {{ anexo.enviado_em|date:"d/m/Y H:i" }}</small></span>
+<a href="{% url 'baixar_anexo_solicitacao' obj.pk anexo.pk %}" target="_blank" rel="noopener" title="Visualizar comprovante PDF" aria-label="Visualizar comprovante PDF" style="display:inline-flex;align-items:center;justify-content:center;width:38px;height:38px;border:1px solid #d8d2ca;border-radius:8px;text-decoration:none;font-size:20px" >&#128065;</a>
+</li>
+{% endfor %}</ul>
 {% else %}<p class="muted">Nenhum comprovante foi anexado. O envio é opcional.</p>{% endif %}
 {% endwith %}
-<a class="btn primary" href="{% url 'pdf_solicitacao' obj.pk %}">Gerar PDF da solicitação</a>
 </section>
 {% endblock %}
