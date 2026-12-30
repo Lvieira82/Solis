@@ -263,9 +263,7 @@ def _usuario_pode_analisar_unidade(usuario, unidade):
         return True
     if not unidade:
         return False
-    if unidade.responsavel_id == usuario.pk:
-        return True
-    return usuario.groups.filter(name__in=_grupos_etapa("spo")).exists()
+    return unidade.responsavel_id == usuario.pk
 
 
 def _grupos_etapa(etapa):
