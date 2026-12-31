@@ -1447,6 +1447,22 @@ def nova_solicitacao(request):
                         transaction.set_rollback(True)
                         messages.error(request, "Para permuta, selecione outro policial cadastrado.")
                         return render(request, "gestao/solicitacao_form.html", {"form": form, "policiais_disponiveis": Policial.objects.select_related("user").exclude(user=request.user).order_by("user__first_name")})
+                    escala_solicitante = EscalaServico.objects.filter(
+                        data=obj.data_servico_solicitante, ambiente_teste=False, importacao__isnull=False
+                    ).first()
+                    escala_solicitado = EscalaServico.objects.filter(
+                        data=obj.data_servico_solicitado, ambiente_teste=False, importacao__isnull=False
+                    ).first()
+                    jornada_solicitante = bool(escala_solicitante and EscalaPolicial.objects.filter(
+                        escala=escala_solicitante, policial=policial, status="escalado"
+                    ).exclude(codigo_original="").exists())
+                    jornada_solicitado = bool(escala_solicitado and EscalaPolicial.objects.filter(
+                        escala=escala_solicitado, policial=solicitado, status="escalado"
+                    ).exclude(codigo_original="").exists())
+                    if not jornada_solicitante or not jornada_solicitado:
+                        transaction.set_rollback(True)
+                        messages.error(request, "A permuta exige escala oficial e jornada registrada para os dois policiais nas respectivas datas. Confira as datas e a escala antes de protocolar.")
+                        return render(request, "gestao/solicitacao_form.html", {"form": form, "policiais_disponiveis": Policial.objects.select_related("user").exclude(user=request.user).order_by("user__first_name")})
                     TramitacaoSolicitacao.objects.create(solicitacao=obj, solicitado=solicitado.user, status_aceite="aguardando")
                     if solicitado.user.email:
                         try:
