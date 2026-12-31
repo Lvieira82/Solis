@@ -1146,37 +1146,39 @@ def decidir_solicitacao(request, pk):
             obj.save(update_fields=campos)
 
             agora = timezone.now()
-            # A decisão da SPO é autenticada pela senha validada no início desta
-            # operação. Registrar assinatura eletrônica imutável para que o PDF
-            # final enviado por e-mail identifique o chefe responsável.
-            if etapa == "spo" and not decisor_comandante:
-                policial_assinante = Policial.objects.filter(user=request.user).first()
-                nome_assinante = request.user.get_full_name() or request.user.get_username()
-                posto_assinante = policial_assinante.posto_graduacao if policial_assinante else ""
-                papel_assinante = "Chefe da SPO"
-                cargo_assinante = "Chefe da SPO - 95ª CIPM"
-                decisao_documento = "DEFERIDO" if decisao == "autorizar" else "INDEFERIDO"
-                documento_hash = hashlib.sha256(
-                    f"{obj.protocolo}|{obj.tipo}|{obj.descricao}|{decisao_documento}|{parecer}".encode("utf-8")
-                ).hexdigest()
-                base_assinatura = (
-                    f"{obj.pk}|{request.user.pk}|{papel_assinante}|{nome_assinante}|"
-                    f"{posto_assinante}|{cargo_assinante}|{documento_hash}|{agora.isoformat()}"
-                )
-                registro_hash = hashlib.sha256(base_assinatura.encode("utf-8")).hexdigest()
-                AssinaturaEletronica.objects.create(
-                    solicitacao=obj,
-                    usuario=request.user,
-                    papel=papel_assinante,
-                    nome_completo=nome_assinante,
-                    posto_graduacao=posto_assinante,
-                    cargo=cargo_assinante,
-                    documento_hash=documento_hash,
-                    registro_hash=registro_hash,
-                    assinado_em=agora,
-                    ip_origem=request.META.get("REMOTE_ADDR"),
-                    user_agent=request.META.get("HTTP_USER_AGENT", "")[:255],
-                )
+            # Toda decisão de autoridade é autenticada pela senha validada no
+            # início da operação e vinculada ao PDF por registro imutável.
+            policial_assinante = Policial.objects.filter(user=request.user).first()
+            nome_assinante = request.user.get_full_name() or request.user.get_username()
+            posto_assinante = policial_assinante.posto_graduacao if policial_assinante else ""
+            papel_assinante = (
+                "Comandante" if decisor_comandante or etapa == "comandante"
+                else "Subcomandante" if etapa == "subcomandante"
+                else "Chefe da SPO"
+            )
+            cargo_assinante = f"{papel_assinante} - 95ª CIPM"
+            decisao_documento = "DEFERIDO" if decisao == "autorizar" else "INDEFERIDO"
+            documento_hash = hashlib.sha256(
+                f"{obj.protocolo}|{obj.tipo}|{obj.descricao}|{etapa}|{decisao_documento}|{parecer}".encode("utf-8")
+            ).hexdigest()
+            base_assinatura = (
+                f"{obj.pk}|{request.user.pk}|{papel_assinante}|{nome_assinante}|"
+                f"{posto_assinante}|{cargo_assinante}|{documento_hash}|{agora.isoformat()}"
+            )
+            registro_hash = hashlib.sha256(base_assinatura.encode("utf-8")).hexdigest()
+            AssinaturaEletronica.objects.create(
+                solicitacao=obj,
+                usuario=request.user,
+                papel=papel_assinante,
+                nome_completo=nome_assinante,
+                posto_graduacao=posto_assinante,
+                cargo=cargo_assinante,
+                documento_hash=documento_hash,
+                registro_hash=registro_hash,
+                assinado_em=agora,
+                ip_origem=request.META.get("REMOTE_ADDR"),
+                user_agent=request.META.get("HTTP_USER_AGENT", "")[:255],
+            )
 
             HistoricoTramitacao.objects.create(
                 solicitacao=obj,
