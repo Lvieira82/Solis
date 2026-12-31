@@ -27,6 +27,7 @@ urlpatterns = [
     path("seus-creditos/", views.seus_creditos, name="seus_creditos"),
     path("escala-teste/", views.escala_teste, name="escala_teste"),
     path("dispensas/solicitar/", views.solicitar_dispensa_autorizada, name="solicitar_dispensa_autorizada"),
+    path("dispensas/verificar-data/", views.verificar_data_dispensa, name="verificar_data_dispensa"),
     path("", views.dashboard, name="dashboard"),
     path("solicitacoes/analisar/", views.analisar_solicitacoes, name="analisar_solicitacoes"),
     path("tramitadas/", views.tramitadas, name="tramitadas"),
