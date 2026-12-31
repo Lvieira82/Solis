@@ -1,5 +1,5 @@
 {% extends 'gestao/base.html' %}{% block content %}
-<div class="page-heading"><div class="eyebrow">COMANDO · 95ª CIPM</div><h1>Conceder dispensas</h1><p class="muted">Selecione um policial ou TODOS para criar créditos individuais para todo o efetivo.</p></div>
+<div class="page-heading"><div class="eyebrow">{% if user.groups.all.0.name == "Chefe de seção" %}SPO · 95ª CIPM{% else %}COMANDO · 95ª CIPM{% endif %}</div><h1>Conceder dispensas</h1><p class="muted">Selecione um policial ou TODOS para criar créditos individuais para todo o efetivo. Todas as concessões e revogações ficam registradas na auditoria do SOLIS.</p></div>
 <div class="panel"><form method="post">{% csrf_token %}
 <label>Matrícula do policial<select class="field" name="matricula" required><option value="">Selecione</option><option value="__TODOS__">TODOS — conceder a todos os policiais</option>{% for p in policiais %}<option value="{{ p.matricula }}">{{ p.matricula }} · {{ p.user.get_full_name }}</option>{% endfor %}</select></label>
 <label>Motivo da concessão<textarea class="field" name="motivo" rows="3" required></textarea></label>
