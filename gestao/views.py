@@ -2693,6 +2693,54 @@ def _motivo_bloqueio_dispensa(dia, concessao):
     return ""
 
 
+def _secao_operacional_abrangida(secao):
+    """Identifica as seções operacionais do 2º ao 5º PEL."""
+    import re
+    valor = (secao or "").upper().replace("º", "O").replace("°", "O")
+    valor = re.sub(r"\s+", " ", valor).strip()
+    return bool(re.search(r"\b[2-5]O\s*PEL\b", valor))
+
+
+def _efetivo_operacional_disponivel(escala):
+    """Conta matrículas distintas escaladas nos PEL 2º a 5º, incluindo Motociclista e PETO."""
+    registros = EscalaPolicial.objects.filter(escala=escala, status="escalado").exclude(
+        codigo_original=""
+    ).only("matricula_importada", "policial_id", "secao", "codigo_original")
+    matriculas = set()
+    for item in registros.iterator():
+        if not _secao_operacional_abrangida(item.secao):
+            continue
+        horario, _, _ = _codigo_legendado(item.codigo_original)
+        if not horario:
+            continue
+        chave = (item.matricula_importada or "").strip()
+        if not chave and item.policial_id:
+            chave = f"policial:{item.policial_id}"
+        if chave:
+            matriculas.add(chave)
+    return len(matriculas)
+
+
+def _motivo_limite_efetivo_dispensa(escala, policial):
+    efetivo = _efetivo_operacional_disponivel(escala)
+    possui_registro_operacional = False
+    registros = EscalaPolicial.objects.filter(
+        escala=escala, policial=policial, status="escalado"
+    ).exclude(codigo_original="").only("secao", "codigo_original")
+    for item in registros:
+        horario, _, _ = _codigo_legendado(item.codigo_original)
+        if horario and _secao_operacional_abrangida(item.secao):
+            possui_registro_operacional = True
+            break
+    if not possui_registro_operacional:
+        return ""
+    efetivo_apos_dispensa = efetivo - 1
+    if efetivo_apos_dispensa < 7:
+        return (f"Dispensa não permitida: o efetivo operacional ficaria com "
+                f"{efetivo_apos_dispensa} policial(is), abaixo do mínimo de 7.")
+    return ""
+
+
 @login_required
 def verificar_data_dispensa(request):
     from datetime import date
@@ -2706,6 +2754,12 @@ def verificar_data_dispensa(request):
     if not credito or credito.saldo < 1:
         return JsonResponse({"permitida": False, "mensagem": "Crédito indisponível."}, status=403)
     motivo = _motivo_bloqueio_dispensa(dia, credito.concessao)
+    if not motivo:
+        escala = EscalaServico.objects.filter(data=dia, ambiente_teste=False, importacao__isnull=False).first()
+        if not escala:
+            motivo = "Não existe escala oficial importada para essa data."
+        else:
+            motivo = _motivo_limite_efetivo_dispensa(escala, policial)
     return JsonResponse({"permitida": not bool(motivo), "mensagem": motivo or "Data disponível para solicitação."})
 
 
@@ -2741,6 +2795,10 @@ def solicitar_dispensa_autorizada(request):
         integrantes = list(EscalaPolicial.objects.select_for_update().filter(escala=escala, policial=policial, status="escalado").exclude(codigo_original=""))
         if not integrantes:
             messages.error(request, "Você não possui jornada de serviço registrada nesta data na escala oficial. A dispensa não foi registrada.")
+            return redirect("seus_creditos")
+        motivo_efetivo = _motivo_limite_efetivo_dispensa(escala, policial)
+        if motivo_efetivo:
+            messages.error(request, motivo_efetivo)
             return redirect("seus_creditos")
         if UtilizacaoDispensa.objects.filter(policial=policial, data_utilizacao=dia, status="autorizada").exists():
             messages.error(request, "Você já possui dispensa registrada nessa data.")
