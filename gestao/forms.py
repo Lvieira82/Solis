@@ -37,7 +37,11 @@ class SolicitacaoForm(forms.ModelForm):
         tipos = TipoSolicitacao.objects.filter(ativo=True).order_by("nome")
         self.fields["descricao"].required = False
         self.fields["tipo"].choices = [("", "Selecione o tipo")] + [
-            (tipo.nome, tipo.nome) for tipo in tipos
+            (
+                tipo.nome,
+                "Permuta de serviço extra" if tipo.nome == "Permuta de serviço" else tipo.nome,
+            )
+            for tipo in tipos
         ]
         self.fields["tipo"].widget.attrs.update({"class": "field", "id": "id_tipo"})
 
