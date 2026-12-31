@@ -2993,7 +2993,7 @@ def importar_escala_oficial(request):
                 imp.pendencias_vinculo=pendencias
                 imp.save(update_fields=["total_linhas","vinculados","nao_vinculados","pendencias_vinculo"])
             messages.success(request,f"Escala importada: {total} registros de efetivo; {len(pendencias)} matrícula(s) precisam de vínculo no cadastro.")
-            return redirect("escala_digital", importacao_id=imp.pk)
+            return redirect("escala_digital_importacao", importacao_id=imp.pk)
         except Exception as exc:
             logger.exception("Falha na importação da escala oficial")
             messages.error(request,f"Falha na importação: {exc}")
