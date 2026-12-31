@@ -8,5 +8,25 @@
 <div class="callout">Se houver um intervalo em que não será permitido solicitar, informe as duas datas abaixo.</div>
 <div class="form-grid"><label>Início do período proibido<input class="field" type="date" name="bloqueio_inicio"></label><label>Fim do período proibido<input class="field" type="date" name="bloqueio_fim"></label></div>
 <div class="form-actions"><button class="btn primary" type="submit">Conceder créditos</button></div></form></div>
-<div class="section-head"><h2>Concessões recentes</h2></div><div class="table-wrap"><table><thead><tr><th>Policial</th><th>Motivo</th><th>Concedidas</th><th>Utilizadas</th><th>Saldo</th></tr></thead><tbody>{% for c in creditos %}<tr><td>{{ c.policial.user.get_full_name }} · {{ c.policial.matricula }}</td><td>{{ c.concessao.motivo }}</td><td>{{ c.quantidade_concedida }}</td><td>{{ c.quantidade_utilizada }}</td><td>{{ c.saldo }}</td></tr>{% empty %}<tr><td colspan="5" class="empty">Nenhuma concessão registrada.</td></tr>{% endfor %}</tbody></table></div>
-{% endblock %}
+<div class="section-head"><h2>Concessões recentes</h2></div>
+<form method="post" class="panel" id="revogar-dispensas">{% csrf_token %}
+<input type="hidden" name="acao" value="revogar">
+<div class="callout"><strong>Revogar dispensas:</strong> marque os policiais/créditos que deseja revogar ou selecione TODOS. A revogação remove somente o saldo ainda não utilizado; dispensas já utilizadas permanecem preservadas.</div>
+<div class="form-actions" style="justify-content:space-between;flex-wrap:wrap;margin:0 0 14px">
+<label class="check" style="margin:0"><input type="checkbox" name="revogar_todos" value="1" id="revogar-todos"> Revogar todos os créditos com saldo disponível</label>
+<button class="btn danger" type="submit" onclick="return confirm('Confirma a revogação dos créditos selecionados? Os saldos não utilizados serão cancelados.');">Revogar selecionados</button>
+</div>
+<div class="table-wrap"><table><thead><tr><th><input type="checkbox" id="marcar-creditos" aria-label="Selecionar todos os registros exibidos"></th><th>Policial</th><th>Motivo</th><th>Concedidas</th><th>Utilizadas</th><th>Saldo</th></tr></thead><tbody>
+{% for c in creditos %}<tr><td>{% if c.saldo > 0 %}<input type="checkbox" name="creditos" value="{{ c.pk }}" class="credito-check" aria-label="Selecionar crédito de {{ c.policial.matricula }}">{% else %}—{% endif %}</td><td>{{ c.policial.user.get_full_name }} · {{ c.policial.matricula }}</td><td>{{ c.concessao.motivo }}</td><td>{{ c.quantidade_concedida }}</td><td>{{ c.quantidade_utilizada }}</td><td>{{ c.saldo }}</td></tr>{% empty %}<tr><td colspan="6" class="empty">Nenhuma concessão registrada.</td></tr>{% endfor %}
+</tbody></table></div>
+</form>
+<script>
+(function(){
+ const todos=document.getElementById('revogar-todos');
+ const marcar=document.getElementById('marcar-creditos');
+ const checks=()=>Array.from(document.querySelectorAll('.credito-check'));
+ if(marcar) marcar.addEventListener('change',()=>checks().forEach(c=>c.checked=marcar.checked));
+ if(todos) todos.addEventListener('change',()=>{if(todos.checked){checks().forEach(c=>c.checked=false);if(marcar)marcar.checked=false;}});
+ checks().forEach(c=>c.addEventListener('change',()=>{if(c.checked&&todos)todos.checked=false;}));
+})();
+</script>
