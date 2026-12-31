@@ -29,6 +29,7 @@ urlpatterns = [
     path("dispensas/solicitar/", views.solicitar_dispensa_autorizada, name="solicitar_dispensa_autorizada"),
     path("", views.dashboard, name="dashboard"),
     path("solicitacoes/analisar/", views.analisar_solicitacoes, name="analisar_solicitacoes"),
+    path("tramitadas/", views.tramitadas, name="tramitadas"),
     path("abonos/<int:pk>/", views.detalhe_abono, name="detalhe_abono"),
     path("abonos/<int:pk>/pdf/", views.pdf_abono, name="pdf_abono"),
     path("abonos/<int:pk>/decidir/", views.decidir_abono, name="decidir_abono"),
