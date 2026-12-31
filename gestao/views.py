@@ -533,16 +533,41 @@ def detalhe_carga_fixa(request, pk):
                 destinatario = (obj.solicitante.email or "").strip()
                 if not destinatario:
                     raise ValueError("O solicitante não possui e-mail cadastrado.")
+
+                chefe_smp = Policial.objects.select_related("user").filter(
+                    unidade_organizacional__sigla__iexact="smp",
+                    user__is_active=True,
+                ).exclude(user__email="").first()
+                if chefe_smp and (chefe_smp.user.email or "").strip():
+                    email_chefe_smp = chefe_smp.user.email.strip()
+                else:
+                    unidade_smp = UnidadeOrganizacional.objects.filter(
+                        sigla__iexact="smp", ativa=True
+                    ).select_related("responsavel").first()
+                    email_chefe_smp = (
+                        unidade_smp.responsavel.email.strip()
+                        if unidade_smp and unidade_smp.responsavel and (unidade_smp.responsavel.email or "").strip()
+                        else ""
+                    )
+                if not email_chefe_smp:
+                    raise ValueError("Não foi encontrado e-mail cadastrado para a Chefia da SMP.")
+
+                destinatarios = list(dict.fromkeys([destinatario, email_chefe_smp]))
+                corpo = (
+                    "Prezado(a) Policial,\\n\\n"
+                    "A tramitação da sua solicitação foi concluída. Segue em anexo o PDF com os despachos e os registros de assinatura eletrônica.\\n\\n"
+                    "Entre em contato com a Chefe do SMP."
+                )
                 email = EmailMessage(
                     subject=f"Resultado da solicitação de carga fixa {obj.protocolo} – SOLIS",
-                    body="A tramitação da sua solicitação foi concluída. Segue em anexo o PDF com os despachos e os registros de assinatura eletrônica.",
-                    to=[destinatario],
+                    body=corpo,
+                    to=destinatarios,
                 )
                 email.attach(f"{obj.protocolo}.pdf", pdf_bytes, "application/pdf")
                 email.send(fail_silently=False)
                 RegistroAuditoria.objects.create(
                     usuario=request.user, acao="Envio de PDF final de carga fixa",
-                    objeto=obj.protocolo, detalhes=f"PDF com assinaturas enviado para {destinatario}."
+                    objeto=obj.protocolo, detalhes=f"PDF com assinaturas enviado para {destinatarios}."
                 )
                 messages.success(request, "Etapa registrada. PDF final com assinaturas enviado ao e-mail do solicitante.")
             except Exception:
