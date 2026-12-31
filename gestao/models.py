@@ -182,6 +182,9 @@ class ConcessaoDispensa(models.Model):
     prazo_fim = models.DateField(null=True, blank=True)
     bloqueio_inicio = models.DateField(null=True, blank=True)
     bloqueio_fim = models.DateField(null=True, blank=True)
+    periodos_bloqueados = models.JSONField(default=list, blank=True)
+    bloquear_fins_semana = models.BooleanField(default=False)
+    bloquear_feriados = models.BooleanField(default=False)
     criada_em = models.DateTimeField(default=timezone.now)
 
     def __str__(self):
