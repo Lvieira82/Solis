@@ -7,5 +7,31 @@
 {% for c in creditos %}<section class="panel"><h2>{{ c.concessao.motivo }}</h2><p><b>Créditos:</b> {{ c.saldo }} disponível(is) de {{ c.quantidade_concedida }}</p>
 {% if c.concessao.prazo_inicio or c.concessao.prazo_fim %}<p><b>Período permitido:</b> {{ c.concessao.prazo_inicio|date:"d/m/Y" }} a {{ c.concessao.prazo_fim|date:"d/m/Y" }}</p>{% else %}<p><b>Prazo:</b> Indeterminado</p>{% endif %}
 {% if c.concessao.bloqueio_inicio %}<p><b>Período não permitido:</b> {{ c.concessao.bloqueio_inicio|date:"d/m/Y" }} a {{ c.concessao.bloqueio_fim|date:"d/m/Y" }}</p>{% endif %}
-{% if c.saldo %}<form method="post" action="{% url 'solicitar_dispensa_autorizada' %}">{% csrf_token %}<input type="hidden" name="credito_id" value="{{ c.pk }}"><label>Data pretendida<input class="field" type="date" name="data_utilizacao" required></label><button class="btn primary" type="submit">Solicite agora</button></form>{% endif %}</section>{% empty %}<section class="panel">Nenhuma concessão de dispensa foi registrada para sua matrícula.</section>{% endfor %}
-{% endif %}{% endblock %}
+{% for periodo in c.concessao.periodos_bloqueados %}<p><b>Período bloqueado:</b> {{ periodo.inicio|date:"d/m/Y" }} a {{ periodo.fim|date:"d/m/Y" }}</p>{% endfor %}
+{% if c.concessao.bloquear_fins_semana %}<p><b>Bloqueio:</b> sábados e domingos.</p>{% endif %}
+{% if c.concessao.bloquear_feriados %}<p><b>Bloqueio:</b> feriados nacionais e estaduais da Bahia.</p>{% endif %}
+{% if c.saldo %}<form method="post" action="{% url 'solicitar_dispensa_autorizada' %}" class="solicitar-dispensa-form" data-verificar-url="{% url 'verificar_data_dispensa' %}">{% csrf_token %}<input type="hidden" name="credito_id" value="{{ c.pk }}"><label>Data pretendida<input class="field data-dispensa" type="date" name="data_utilizacao" required></label><p class="aviso-data-dispensa" role="status" aria-live="polite"></p><button class="btn primary" type="submit">Solicite agora</button></form>{% endif %}</section>{% empty %}<section class="panel">Nenhuma concessão de dispensa foi registrada para sua matrícula.</section>{% endfor %}
+{% endif %}<script>
+(function(){
+ document.querySelectorAll('.solicitar-dispensa-form').forEach(form=>{
+  const campo=form.querySelector('.data-dispensa'),aviso=form.querySelector('.aviso-data-dispensa'),botao=form.querySelector('button[type="submit"]');
+  let bloqueada=false,sequencia=0;
+  campo.addEventListener('change',async()=>{
+   const valor=campo.value;sequencia++;const atual=sequencia;bloqueada=false;campo.setCustomValidity('');aviso.textContent='';aviso.style.color='';
+   if(!valor)return;
+   aviso.textContent='Verificando disponibilidade da data…';
+   try{
+    const url=new URL(form.dataset.verificarUrl,window.location.origin);
+    url.searchParams.set('data',valor);url.searchParams.set('credito_id',form.querySelector('[name="credito_id"]').value);
+    const resposta=await fetch(url,{headers:{'X-Requested-With':'XMLHttpRequest'}});
+    const dados=await resposta.json();
+    if(atual!==sequencia)return;
+    if(!resposta.ok||!dados.permitida){bloqueada=true;const mensagem=dados.mensagem||'Período bloqueado, escolha outra data.';aviso.textContent=mensagem;aviso.style.color='#b42318';campo.setCustomValidity(mensagem);botao.disabled=true;}
+    else{aviso.textContent='Data disponível para solicitação.';aviso.style.color='#237a45';botao.disabled=false;}
+   }catch(e){if(atual!==sequencia)return;aviso.textContent='Não foi possível verificar a data. Tente novamente.';aviso.style.color='#b42318';botao.disabled=true;}
+  });
+  form.addEventListener('submit',e=>{if(bloqueada||!campo.value){e.preventDefault();campo.reportValidity();}});
+ });
+})();
+</script>
+{% endblock %}
