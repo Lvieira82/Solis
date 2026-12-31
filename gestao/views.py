@@ -1101,9 +1101,9 @@ def decidir_solicitacao(request, pk):
                 return HttpResponseForbidden("Você não pode analisar esta etapa.")
 
             tipo_normalizado = (obj.tipo or "").strip().casefold()
-            encerra_na_spo = tipo_normalizado in {"dispensa por apreensão", "permuta de serviço", "permuta de serviço extra"}
+            encerra_na_spo = tipo_normalizado.startswith("dispensa por apreensão") or tipo_normalizado in {"permuta de serviço", "permuta de serviço extra"}
 
-            if decisao == "autorizar" and tipo_normalizado in {"folga", "dispensa por apreensão"}:
+            if decisao == "autorizar" and (tipo_normalizado == "folga" or tipo_normalizado.startswith("dispensa por apreensão")):
                 dia_beneficio = obj.data_servico_solicitante
                 escala_beneficio = EscalaServico.objects.filter(
                     data=dia_beneficio, ambiente_teste=False, importacao__isnull=False
