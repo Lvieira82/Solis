@@ -5,8 +5,19 @@
 <label>Motivo da concessão<textarea class="field" name="motivo" rows="3" required></textarea></label>
 <div class="form-grid"><label>Quantidade de dispensas<input class="field" type="number" min="1" name="quantidade" required></label><label>Prazo de utilização<select class="field" name="modalidade" id="modalidade"><option value="indeterminado">Indeterminado</option><option value="periodo">De uma data até outra</option></select></label></div>
 <div class="form-grid"><label>Início do prazo<input class="field" type="date" name="prazo_inicio"></label><label>Fim do prazo<input class="field" type="date" name="prazo_fim"></label></div>
-<div class="callout">Se houver um intervalo em que não será permitido solicitar, informe as duas datas abaixo.</div>
-<div class="form-grid"><label>Início do período proibido<input class="field" type="date" name="bloqueio_inicio"></label><label>Fim do período proibido<input class="field" type="date" name="bloqueio_fim"></label></div>
+<div class="callout"><strong>Restrições de datas:</strong> você pode cadastrar vários períodos bloqueados. Ao escolher uma data, o policial receberá aviso imediato se ela estiver indisponível.</div>
+<div id="periodos-bloqueados">
+  <div class="form-grid periodo-bloqueado" style="align-items:end">
+    <label>Início do período bloqueado<input class="field" type="date" name="bloqueio_inicio_lista"></label>
+    <label>Fim do período bloqueado<input class="field" type="date" name="bloqueio_fim_lista"></label>
+    <button class="btn secondary remover-periodo" type="button" disabled>Remover</button>
+  </div>
+</div>
+<div class="form-actions"><button class="btn secondary" type="button" id="adicionar-periodo">+ Adicionar outro período</button></div>
+<div class="form-grid">
+  <label class="check"><input type="checkbox" name="bloquear_fins_semana"> Bloquear sábados e domingos</label>
+  <label class="check"><input type="checkbox" name="bloquear_feriados"> Bloquear feriados nacionais e estaduais da Bahia</label>
+</div>
 <div class="form-actions"><button class="btn primary" type="submit">Conceder créditos</button></div></form></div>
 <div class="section-head"><h2>Concessões recentes</h2></div>
 <form method="post" class="panel" id="revogar-dispensas">{% csrf_token %}
@@ -28,6 +39,20 @@
  if(marcar) marcar.addEventListener('change',()=>checks().forEach(c=>c.checked=marcar.checked));
  if(todos) todos.addEventListener('change',()=>{if(todos.checked){checks().forEach(c=>c.checked=false);if(marcar)marcar.checked=false;}});
  checks().forEach(c=>c.addEventListener('change',()=>{if(c.checked&&todos)todos.checked=false;}));
+})();
+</script>
+<script>
+(function(){
+ const lista=document.getElementById('periodos-bloqueados');
+ const adicionar=document.getElementById('adicionar-periodo');
+ if(!lista||!adicionar)return;
+ function atualizarRemover(){const linhas=lista.querySelectorAll('.periodo-bloqueado');linhas.forEach(l=>{const b=l.querySelector('.remover-periodo');b.disabled=linhas.length===1;});}
+ adicionar.addEventListener('click',()=>{
+   const linha=document.createElement('div');linha.className='form-grid periodo-bloqueado';linha.style.alignItems='end';
+   linha.innerHTML='<label>Início do período bloqueado<input class="field" type="date" name="bloqueio_inicio_lista"></label><label>Fim do período bloqueado<input class="field" type="date" name="bloqueio_fim_lista"></label><button class="btn secondary remover-periodo" type="button">Remover</button>';
+   lista.appendChild(linha);atualizarRemover();
+ });
+ lista.addEventListener('click',e=>{if(e.target.classList.contains('remover-periodo')){e.target.closest('.periodo-bloqueado').remove();atualizarRemover();}});
 })();
 </script>
 {% endblock %}
