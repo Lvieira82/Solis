@@ -2901,8 +2901,22 @@ def importar_escala_oficial(request):
                 if (fim-inicio).days>62:
                     raise ValueError("O período informado é maior que 62 dias.")
                 titulo=f"Escala oficial {inicio:%m/%Y} - 95ª CIPM"
-                if EscalaServico.objects.filter(data__range=(inicio,fim), importacao__isnull=False).exists():
-                    raise ValueError("Já existe uma escala oficial importada para parte desse período. Para evitar duplicidade, a substituição deve ser feita pela gestão após conferência.")
+                importacoes_anteriores = ImportacaoEscala.objects.filter(
+                    ativa=True, periodo_inicio__lte=fim, periodo_fim__gte=inicio
+                )
+                escalas_existentes = EscalaServico.objects.filter(
+                    data__range=(inicio, fim), importacao__isnull=False
+                )
+                if (importacoes_anteriores.exists() or escalas_existentes.exists()) and request.POST.get("confirmar_substituicao") != "1":
+                    raise ValueError(
+                        "Já existe escala oficial para parte desse período. "
+                        "Marque a confirmação de substituição e envie novamente o PDF para substituir a escala anterior."
+                    )
+                if request.POST.get("confirmar_substituicao") == "1":
+                    # Preserva os registros de utilização de dispensa (que apontam para EscalaServico),
+                    # mas substitui as linhas importadas da escala no intervalo confirmado.
+                    EscalaPolicial.objects.filter(escala__data__range=(inicio, fim), escala__importacao__isnull=False).delete()
+                    importacoes_anteriores.update(ativa=False)
                 imp=ImportacaoEscala.objects.create(titulo=titulo,arquivo=arquivo,periodo_inicio=inicio,periodo_fim=fim,importada_por=request.user)
                 for codigo in ["A1","A2","A3","A4","A5","A6","A7","A8","A9","A10","A11","A12","A13","A14","B1","B2","B3","B4","B5","B6","B7","B8","C1","C2","C3","C4","C5","C6","C7","C8","C9","D1","D2","D3","D4","E1","E2","E3","E4","E5","F1","F2","G1","G2","G3","G4","H1","H2","I1","I2","J1","L1","L2","M1","M2"]:
                     horario,hd,hn=_codigo_legendado(codigo)
