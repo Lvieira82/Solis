@@ -3017,7 +3017,7 @@ def escala_digital(request, importacao_id=None):
             codigos_validos=[f"{p}{n}" for p,limite in [("A",14),("B",8),("C",9),("D",4),("E",5),("F",2),("G",4),("H",2),("I",2),("J",1),("L",2),("M",2)] for n in range(1,limite+1)]
             if item.codigo_original and item.codigo_original not in codigos_validos and item.codigo_original not in ["F","LE","CA","JMS","T","AP","FE","TAP","AG","EC","AO","I","TR","LM","CR","DE"]:
                 messages.error(request,"Código não consta na legenda oficial. Nenhuma alteração foi salva.")
-                return redirect("escala_digital",importacao_id=imp.pk)
+                return redirect("escala_digital_importacao",importacao_id=imp.pk)
             item.funcao=request.POST.get("funcao","").strip()
             item.grupo=request.POST.get("grupo","").strip()
             item.observacao=request.POST.get("observacao","").strip()
@@ -3028,7 +3028,7 @@ def escala_digital(request, importacao_id=None):
             item.save()
             RegistroAuditoria.objects.create(usuario=request.user,acao="Edição da escala digital",objeto=f"{item.matricula_importada} - {item.escala.data}",detalhes=f"Código {item.codigo_original}; função {item.funcao}")
             messages.success(request,"Escala atualizada e alteração registrada no histórico.")
-        return redirect("escala_digital",importacao_id=imp.pk)
+        return redirect("escala_digital_importacao",importacao_id=imp.pk)
     dias=imp.dias.prefetch_related("integrantes").order_by("data")
     dia_selecionado=request.GET.get("dia")
     dia_obj=dias.filter(data=dia_selecionado).first() if dia_selecionado else dias.first()
