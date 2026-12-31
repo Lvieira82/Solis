@@ -2516,7 +2516,37 @@ def comandante_required(view):
     return _wrapped
 
 
-@comandante_required
+def gestor_dispensas_required(view):
+    """Permite concessão de dispensas ao Comando e ao Chefe da SPO."""
+    from functools import wraps
+
+    @wraps(view)
+    @login_required
+    def _wrapped(request, *args, **kwargs):
+        user = request.user
+        grupos = set(user.groups.values_list("name", flat=True))
+        autorizado = user.is_superuser or bool(grupos.intersection({"Comandante", "Subcomandante"}))
+
+        # O Chefe da SPO é identificado pelo grupo de chefia e pela
+        # unidade organizacional SPO vinculada ao cadastro funcional.
+        if not autorizado and "Chefe de seção" in grupos:
+            policial = Policial.objects.select_related("unidade_organizacional").filter(user=user).first()
+            unidade = policial.unidade_organizacional if policial else None
+            if not unidade:
+                unidade = UnidadeOrganizacional.objects.filter(responsavel=user, ativa=True).first()
+            if unidade and unidade.ativa:
+                sigla = (unidade.sigla or "").strip().casefold().replace(" ", "")
+                nome = (unidade.nome or "").strip().casefold()
+                autorizado = sigla == "spo" or "spo" in nome
+
+        if not autorizado:
+            return HttpResponseForbidden("Acesso restrito ao Comando e ao Chefe da SPO.")
+        return view(request, *args, **kwargs)
+
+    return _wrapped
+
+
+@gestor_dispensas_required
 def conceder_dispensas(request):
     policiais = Policial.objects.select_related("user").order_by("user__first_name", "matricula")
     if request.method == "POST" and request.POST.get("acao") == "revogar":
