@@ -485,7 +485,7 @@ def detalhe_carga_fixa(request, pk):
 
                 assinaturas = list(RegistroAuditoria.objects.filter(
                     objeto=obj.protocolo, acao="Assinatura eletrônica de carga fixa"
-                ).select_related("usuario").order_by("criado_em"))
+                ).select_related("usuario").order_by("data_hora"))
                 buffer = BytesIO()
                 doc = SimpleDocTemplate(buffer, pagesize=A4, rightMargin=18*mm, leftMargin=18*mm, topMargin=16*mm, bottomMargin=16*mm)
                 styles = getSampleStyleSheet()
