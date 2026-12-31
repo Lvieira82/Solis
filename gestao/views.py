@@ -9,7 +9,7 @@ from django.contrib import messages
 from django.contrib.auth.hashers import make_password, check_password
 from django.contrib.auth.password_validation import validate_password
 from django.core.exceptions import ValidationError
-from django.db import transaction
+from django.db import transaction, models
 from django.db.models import Q
 from django.db.models.deletion import ProtectedError
 from django.contrib.auth import authenticate, login, logout, get_user_model
@@ -2519,6 +2519,34 @@ def comandante_required(view):
 @comandante_required
 def conceder_dispensas(request):
     policiais = Policial.objects.select_related("user").order_by("user__first_name", "matricula")
+    if request.method == "POST" and request.POST.get("acao") == "revogar":
+        ids = request.POST.getlist("creditos")
+        todos = request.POST.get("revogar_todos") == "1"
+        qs = CreditoDispensa.objects.select_related("policial__user").filter(
+            quantidade_concedida__gt=models.F("quantidade_utilizada")
+        )
+        if not todos:
+            if not ids:
+                messages.error(request, "Selecione ao menos um crédito para revogar ou escolha TODOS.")
+                return redirect("conceder_dispensas")
+            qs = qs.filter(pk__in=ids)
+        with transaction.atomic():
+            revogados = 0
+            for credito in qs.select_for_update():
+                saldo_anterior = credito.saldo
+                if saldo_anterior <= 0:
+                    continue
+                credito.quantidade_concedida = credito.quantidade_utilizada
+                credito.save(update_fields=["quantidade_concedida"])
+                RegistroAuditoria.objects.create(
+                    usuario=request.user, acao="Revogação de créditos de dispensa",
+                    objeto=credito.policial.matricula,
+                    detalhes=f"Créditos revogados: {saldo_anterior}; utilizados preservados: {credito.quantidade_utilizada}; concessão: {credito.concessao_id}.",
+                )
+                revogados += 1
+        messages.success(request, f"Revogação concluída: {revogados} registro(s) de crédito atualizado(s). As dispensas já utilizadas foram preservadas.")
+        return redirect("conceder_dispensas")
+
     if request.method == "POST":
         matricula = request.POST.get("matricula", "").strip()
         motivo = request.POST.get("motivo", "").strip()
@@ -2574,7 +2602,7 @@ def conceder_dispensas(request):
             else:
                 messages.success(request, f"{quantidade} dispensa(s) concedida(s) a {policial.user.get_full_name() or policial.matricula}.")
             return redirect("conceder_dispensas")
-    creditos = CreditoDispensa.objects.select_related("policial__user", "concessao").order_by("-criado_em")[:40]
+    creditos = CreditoDispensa.objects.select_related("policial__user", "concessao").order_by("-criado_em")
     return render(request, "gestao/conceder_dispensas.html", {"policiais": policiais, "creditos": creditos})
 
 
