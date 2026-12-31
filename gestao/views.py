@@ -1380,7 +1380,7 @@ def nova_solicitacao(request):
                 messages.error(request, erro)
         elif form.is_valid():
             tipo_formulario = (form.cleaned_data.get("tipo") or "").strip().casefold()
-            if tipo_formulario == "dispensa por apreensão" and not arquivos:
+            if tipo_formulario.startswith("dispensa por apreensão") and not arquivos:
                 messages.error(request, "Para solicitar dispensa por apreensão de arma, é obrigatório anexar o PDF da ocorrência policial.")
                 return render(request, "gestao/solicitacao_form.html", {
                     "form": form,
