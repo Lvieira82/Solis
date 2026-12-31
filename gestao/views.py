@@ -284,6 +284,25 @@ def _usuario_pode_analisar_unidade(usuario, unidade):
         )
     return False
 
+def _usuario_responsavel_spo(usuario):
+    """Permite à chefia da SPO consultar detalhes, sem conceder poderes de decisão."""
+    grupos = {nome.strip().casefold() for nome in usuario.groups.values_list("name", flat=True)}
+    if usuario.is_superuser or usuario.is_staff or "administrador" in grupos:
+        return True
+    if not ({"chefe de seção", "chefe de secao"} & grupos):
+        return False
+
+    policial = Policial.objects.select_related("unidade_organizacional").filter(user=usuario).first()
+    unidade = policial.unidade_organizacional if policial else None
+    if not unidade:
+        unidade = UnidadeOrganizacional.objects.filter(responsavel=usuario, ativa=True).first()
+    if not unidade or not unidade.ativa:
+        return False
+
+    sigla = (unidade.sigla or "").strip().casefold().replace(" ", "")
+    nome = (unidade.nome or "").strip().casefold()
+    return sigla == "spo" or "spo" in nome
+
 
 def _grupos_etapa(etapa):
     return {
@@ -1618,6 +1637,7 @@ def baixar_anexo_solicitacao(request, pk, anexo_id):
         or request.user.is_staff
         or (tramitacao and tramitacao.solicitado_id == request.user.pk)
         or pode_analisar
+        or _usuario_responsavel_spo(request.user)
     )
     if not participa:
         return HttpResponseForbidden("Acesso não autorizado.")
@@ -1718,7 +1738,9 @@ def detalhe_solicitacao(request, pk):
         if obj.etapa == "spo" else bool(grupos.intersection(etapa_grupos[obj.etapa]))
     ))
     pode_ver_comandante = "Comandante" in grupos and obj.etapa in ("spo", "subcomandante", "comandante")
-    participa = obj.solicitante_id == request.user.pk or request.user.is_staff or (tramitacao and tramitacao.solicitado_id == request.user.pk) or pode_analisar or pode_ver_comandante
+    # A chefia da SPO pode consultar qualquer solicitação tramitada, mas
+    # essa permissão é somente de leitura: não altera pode_analisar nem assinatura.
+    participa = obj.solicitante_id == request.user.pk or request.user.is_staff or (tramitacao and tramitacao.solicitado_id == request.user.pk) or pode_analisar or pode_ver_comandante or _usuario_responsavel_spo(request.user)
     if not participa:
         return HttpResponseForbidden("Acesso não autorizado.")
     return render(request, "gestao/detalhe_solicitacao.html", {
@@ -1738,7 +1760,7 @@ def pdf_solicitacao(request, pk):
         Solicitacao.objects.select_related("solicitante").prefetch_related("anexos", "assinaturas__usuario"),
         pk=pk,
     )
-    if obj.solicitante_id != request.user.pk and not request.user.is_staff:
+    if obj.solicitante_id != request.user.pk and not request.user.is_staff and not _usuario_responsavel_spo(request.user):
         return HttpResponseForbidden("Acesso não autorizado.")
 
     try:
