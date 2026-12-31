@@ -2556,6 +2556,27 @@ def conceder_dispensas(request):
         fim = request.POST.get("prazo_fim") or None
         bloqueio_inicio = request.POST.get("bloqueio_inicio") or None
         bloqueio_fim = request.POST.get("bloqueio_fim") or None
+        bloqueios_inicio = request.POST.getlist("bloqueio_inicio_lista")
+        bloqueios_fim = request.POST.getlist("bloqueio_fim_lista")
+        periodos_bloqueados = []
+        if not bloqueios_inicio and bloqueio_inicio and bloqueio_fim:
+            bloqueios_inicio, bloqueios_fim = [bloqueio_inicio], [bloqueio_fim]
+        erros_bloqueios = len(bloqueios_inicio) != len(bloqueios_fim)
+        if not erros_bloqueios:
+            for ini, fim_data in zip(bloqueios_inicio, bloqueios_fim):
+                if not ini and not fim_data:
+                    continue
+                try:
+                    data_ini = date.fromisoformat(ini)
+                    data_fim = date.fromisoformat(fim_data)
+                    if data_ini > data_fim:
+                        raise ValueError
+                    periodos_bloqueados.append({"inicio": data_ini.isoformat(), "fim": data_fim.isoformat()})
+                except (TypeError, ValueError):
+                    erros_bloqueios = True
+                    break
+        bloquear_fins_semana = request.POST.get("bloquear_fins_semana") == "on"
+        bloquear_feriados = request.POST.get("bloquear_feriados") == "on"
         todos = matricula == "__TODOS__"
         policial = policiais.filter(matricula=matricula).first() if not todos else None
         erros = []
@@ -2576,8 +2597,8 @@ def conceder_dispensas(request):
             erros.append("Informe um período válido para utilização.")
         if modalidade not in ("indeterminado", "periodo"):
             erros.append("Modalidade de prazo inválida.")
-        if bool(bloqueio_inicio) != bool(bloqueio_fim) or (bloqueio_inicio and bloqueio_inicio > bloqueio_fim):
-            erros.append("Informe corretamente o período em que não será permitido solicitar.")
+        if erros_bloqueios:
+            erros.append("Informe corretamente todos os períodos bloqueados. Cada início deve ter um fim posterior ou igual.")
         if erros:
             for erro in erros:
                 messages.error(request, erro)
@@ -2588,6 +2609,9 @@ def conceder_dispensas(request):
                     prazo_inicio=inicio if modalidade == "periodo" else None,
                     prazo_fim=fim if modalidade == "periodo" else None,
                     bloqueio_inicio=bloqueio_inicio, bloqueio_fim=bloqueio_fim,
+                    periodos_bloqueados=periodos_bloqueados,
+                    bloquear_fins_semana=bloquear_fins_semana,
+                    bloquear_feriados=bloquear_feriados,
                 )
                 destinatarios = list(policiais) if todos else [policial]
                 for destinatario in destinatarios:
@@ -2644,6 +2668,47 @@ def escala_teste(request):
     return render(request, "gestao/escala_teste.html", {"escalas": escalas, "policiais": policiais})
 
 
+
+def _motivo_bloqueio_dispensa(dia, concessao):
+    """Retorna o motivo pelo qual a data não pode ser escolhida nesta concessão."""
+    periodos = list(concessao.periodos_bloqueados or [])
+    if concessao.bloqueio_inicio and concessao.bloqueio_fim:
+        periodos.append({"inicio": concessao.bloqueio_inicio.isoformat(), "fim": concessao.bloqueio_fim.isoformat()})
+    for periodo in periodos:
+        try:
+            inicio = date.fromisoformat(periodo.get("inicio", ""))
+            fim = date.fromisoformat(periodo.get("fim", ""))
+            if inicio <= dia <= fim:
+                return "Período bloqueado, escolha outra data."
+        except (TypeError, ValueError, AttributeError):
+            continue
+    if concessao.bloquear_fins_semana and dia.weekday() >= 5:
+        return "Período bloqueado, escolha outra data. Sábados e domingos não estão disponíveis."
+    if concessao.bloquear_feriados:
+        import holidays
+        feriados_ba = holidays.country_holidays("BR", subdiv="BA", years=[dia.year])
+        nome_feriado = feriados_ba.get(dia)
+        if nome_feriado:
+            return f"Período bloqueado, escolha outra data. {nome_feriado}."
+    return ""
+
+
+@login_required
+def verificar_data_dispensa(request):
+    from datetime import date
+    try:
+        dia = date.fromisoformat(request.GET.get("data", ""))
+        credito_id = int(request.GET.get("credito_id", ""))
+    except (TypeError, ValueError):
+        return JsonResponse({"permitida": False, "mensagem": "Informe uma data válida."}, status=400)
+    policial = Policial.objects.filter(user=request.user).first()
+    credito = CreditoDispensa.objects.select_related("concessao").filter(pk=credito_id, policial=policial).first()
+    if not credito or credito.saldo < 1:
+        return JsonResponse({"permitida": False, "mensagem": "Crédito indisponível."}, status=403)
+    motivo = _motivo_bloqueio_dispensa(dia, credito.concessao)
+    return JsonResponse({"permitida": not bool(motivo), "mensagem": motivo or "Data disponível para solicitação."})
+
+
 @login_required
 def solicitar_dispensa_autorizada(request):
     if request.method != "POST":
@@ -2669,8 +2734,9 @@ def solicitar_dispensa_autorizada(request):
         if concessao.prazo_inicio and dia < concessao.prazo_inicio or concessao.prazo_fim and dia > concessao.prazo_fim:
             messages.error(request, "A data está fora do prazo de utilização concedido.")
             return redirect("seus_creditos")
-        if concessao.bloqueio_inicio and concessao.bloqueio_fim and concessao.bloqueio_inicio <= dia <= concessao.bloqueio_fim:
-            messages.error(request, "A data está dentro do período em que a utilização não é permitida.")
+        motivo_bloqueio = _motivo_bloqueio_dispensa(dia, concessao)
+        if motivo_bloqueio:
+            messages.error(request, motivo_bloqueio)
             return redirect("seus_creditos")
         integrantes = list(EscalaPolicial.objects.select_for_update().filter(escala=escala, policial=policial, status="escalado").exclude(codigo_original=""))
         if not integrantes:
