@@ -66,10 +66,36 @@ document.addEventListener("DOMContentLoaded",function(){
   }catch(e){retorno.textContent="Falha na consulta. Tente novamente.";ultima="";}
  }
  tipo.addEventListener("change",atualizar);atualizar();matAbono.addEventListener("change",buscarAbono);matAbono.addEventListener("blur",buscarAbono);
+ const retornoDataBeneficio=document.getElementById("retorno-data-beneficio");
+ let dataBeneficioPermitida=false,consultaData=0;
+ async function verificarDataBeneficio(){
+  const atual=++consultaData,valor=dataBeneficio.value;
+  dataBeneficioPermitida=false;dataBeneficio.setCustomValidity("");retornoDataBeneficio.textContent="";
+  if(!valor)return;
+  retornoDataBeneficio.textContent="Verificando escala oficial e efetivo mínimo…";
+  try{
+   const resp=await fetch("{% url 'verificar_data_beneficio' %}?data="+encodeURIComponent(valor),{headers:{"X-Requested-With":"XMLHttpRequest"}});
+   const dados=await resp.json();if(atual!==consultaData)return;
+   if(!resp.ok||!dados.permitida){
+    const msg=dados.mensagem||"Data indisponível para este benefício.";
+    dataBeneficio.setCustomValidity(msg);retornoDataBeneficio.textContent=msg;retornoDataBeneficio.style.color="#b42318";
+   }else{
+    dataBeneficioPermitida=true;retornoDataBeneficio.textContent=dados.mensagem;retornoDataBeneficio.style.color="#237a45";
+   }
+  }catch(e){if(atual!==consultaData)return;retornoDataBeneficio.textContent="Não foi possível verificar a data. Tente novamente.";retornoDataBeneficio.style.color="#b42318";dataBeneficio.setCustomValidity("Não foi possível verificar a data. Tente novamente.");}
+ }
+ dataBeneficio.addEventListener("change",verificarDataBeneficio);
+
  const formulario=document.getElementById("form-solicitacao"),erroEnvio=document.getElementById("erro-envio");
  formulario.addEventListener("submit",function(event){
   erroEnvio.hidden=true;erroEnvio.textContent="";
-  if((tipo.value||"").toLowerCase()!=="abono de serviço")return;
+  const modalidade=(tipo.value||"").toLowerCase();
+  if(["folga","dispensa por apreensão"].includes(modalidade)){
+   if(!dataBeneficio.value){event.preventDefault();dataBeneficio.reportValidity();return;}
+   if(!dataBeneficioPermitida){event.preventDefault();if(!retornoDataBeneficio.textContent)verificarDataBeneficio();dataBeneficio.reportValidity();return;}
+   return;
+  }
+  if(modalidade!=="abono de serviço")return;
   const pendencias=[];
   if(!modalAbono.value)pendencias.push("selecione a modalidade do abono");
   if(!matAbono.value.trim())pendencias.push("informe a matrícula do policial indicado");
