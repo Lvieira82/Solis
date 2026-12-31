@@ -384,6 +384,10 @@ def detalhe_carga_fixa(request, pk):
             return HttpResponseForbidden("Seu perfil não está designado para atuar nesta etapa.");
         with transaction.atomic():
             obj = SolicitacaoCargaFixa.objects.select_for_update().get(pk=pk)
+            senha_assinatura = request.POST.get("senha_assinatura", "")
+            if not senha_assinatura or not request.user.check_password(senha_assinatura):
+                messages.error(request, "Senha incorreta. A assinatura não foi registrada.")
+                return redirect("detalhe_carga_fixa", pk=pk)
             parecer = (request.POST.get("parecer") or "").strip()
             decisao = (request.POST.get("decisao") or "").strip()
             if obj.etapa == "smp":
@@ -447,9 +451,105 @@ def detalhe_carga_fixa(request, pk):
                 obj.etapa = "concluida" if decisao == "sim" else "indeferida"
             else:
                 return HttpResponseForbidden("Esta solicitação já foi encerrada.")
+            assinado_em = timezone.now()
+            documento_base = json.dumps({
+                "protocolo": obj.protocolo, "etapa": papel, "parecer": parecer,
+                "decisao": decisao, "itens": obj.itens, "descricao": obj.descricao,
+            }, ensure_ascii=False, sort_keys=True, default=str)
+            documento_hash = hashlib.sha256(documento_base.encode("utf-8")).hexdigest()
+            registro_hash = hashlib.sha256(
+                f"{obj.pk}|{request.user.pk}|{papel}|{documento_hash}|{assinado_em.isoformat()}".encode("utf-8")
+            ).hexdigest()
             obj.save()
+            RegistroAuditoria.objects.create(
+                usuario=request.user, acao="Assinatura eletrônica de carga fixa",
+                objeto=obj.protocolo,
+                detalhes=json.dumps({
+                    "etapa": papel, "nome": request.user.get_full_name() or request.user.username,
+                    "matricula": getattr(Policial.objects.filter(user=request.user).first(), "matricula", ""),
+                    "assinado_em": assinado_em.isoformat(), "documento_hash": documento_hash,
+                    "registro_hash": registro_hash, "ip": request.META.get("REMOTE_ADDR", ""),
+                }, ensure_ascii=False)
+            )
             RegistroAuditoria.objects.create(usuario=request.user, acao="Tramitação de carga fixa", objeto=obj.protocolo, detalhes=f"Etapa concluída: {papel or 'Administração'}; próxima etapa: {obj.etapa}.")
-        messages.success(request, "Etapa registrada e solicitação encaminhada.")
+        if obj.etapa in ("concluida", "indeferida"):
+            try:
+                from io import BytesIO
+                from reportlab.lib import colors
+                from reportlab.lib.enums import TA_CENTER
+                from reportlab.lib.pagesizes import A4
+                from reportlab.lib.styles import getSampleStyleSheet, ParagraphStyle
+                from reportlab.lib.units import mm
+                from reportlab.platypus import SimpleDocTemplate, Paragraph, Spacer, Table, TableStyle
+                from xml.sax.saxutils import escape
+
+                assinaturas = list(RegistroAuditoria.objects.filter(
+                    objeto=obj.protocolo, acao="Assinatura eletrônica de carga fixa"
+                ).select_related("usuario").order_by("criado_em"))
+                buffer = BytesIO()
+                doc = SimpleDocTemplate(buffer, pagesize=A4, rightMargin=18*mm, leftMargin=18*mm, topMargin=16*mm, bottomMargin=16*mm)
+                styles = getSampleStyleSheet()
+                styles.add(ParagraphStyle(name="CentroSolis", parent=styles["Heading2"], alignment=TA_CENTER))
+                story = [
+                    Paragraph("POLÍCIA MILITAR DA BAHIA – 95ª CIPM", styles["CentroSolis"]),
+                    Paragraph("SOLICITAÇÃO DE CARGA FIXA DE MATERIAL BÉLICO", styles["Heading2"]),
+                    Paragraph(f"Protocolo: {escape(obj.protocolo)}", styles["Normal"]),
+                    Paragraph(f"Solicitante: {escape(obj.solicitante.get_full_name() or obj.solicitante.username)}", styles["Normal"]),
+                    Paragraph(f"Justificativa: {escape(obj.descricao or 'Não informada')}", styles["Normal"]),
+                    Spacer(1, 6*mm),
+                    Paragraph("Materiais solicitados", styles["Heading3"]),
+                ]
+                dados = [["Material", "Quantidade"]] + [[str(i.get("material", "")), str(i.get("quantidade", ""))] for i in obj.itens]
+                tabela = Table(dados, colWidths=[125*mm, 35*mm])
+                tabela.setStyle(TableStyle([("GRID",(0,0),(-1,-1),0.5,colors.grey),("BACKGROUND",(0,0),(-1,0),colors.lightgrey),("PADDING",(0,0),(-1,-1),6)]))
+                story += [tabela, Spacer(1, 5*mm), Paragraph("Despachos", styles["Heading3"])]
+                for rotulo, texto in [
+                    ("SMP", obj.parecer_smp),
+                    ("CORSET", obj.parecer_corset.get("texto", "")),
+                    ("SSO/RH", obj.parecer_saa.get("texto", "")),
+                    ("Comando", obj.decisao_comandante),
+                ]:
+                    if texto:
+                        story.append(Paragraph(f"<b>{rotulo}:</b> {escape(str(texto))}", styles["Normal"]))
+                        story.append(Spacer(1, 2*mm))
+                story.append(Spacer(1, 5*mm))
+                story.append(Paragraph("REGISTROS DE ASSINATURA ELETRÔNICA", styles["Heading3"]))
+                for assinatura in assinaturas:
+                    try:
+                        meta = json.loads(assinatura.detalhes)
+                    except (TypeError, ValueError):
+                        meta = {}
+                    story.append(Paragraph(
+                        f"<b>{escape(str(meta.get('etapa','')))}</b> — {escape(str(meta.get('nome','')))} "
+                        f"(matrícula {escape(str(meta.get('matricula','')))}), "
+                        f"{escape(str(meta.get('assinado_em','')))}<br/>"
+                        f"Hash do documento: {escape(str(meta.get('documento_hash','')))}<br/>"
+                        f"Hash de autenticação: {escape(str(meta.get('registro_hash','')))}",
+                        styles["Normal"]
+                    ))
+                    story.append(Spacer(1, 3*mm))
+                doc.build(story)
+                pdf_bytes = buffer.getvalue()
+                destinatario = (obj.solicitante.email or "").strip()
+                if not destinatario:
+                    raise ValueError("O solicitante não possui e-mail cadastrado.")
+                email = EmailMessage(
+                    subject=f"Resultado da solicitação de carga fixa {obj.protocolo} – SOLIS",
+                    body="A tramitação da sua solicitação foi concluída. Segue em anexo o PDF com os despachos e os registros de assinatura eletrônica.",
+                    to=[destinatario],
+                )
+                email.attach(f"{obj.protocolo}.pdf", pdf_bytes, "application/pdf")
+                email.send(fail_silently=False)
+                RegistroAuditoria.objects.create(
+                    usuario=request.user, acao="Envio de PDF final de carga fixa",
+                    objeto=obj.protocolo, detalhes=f"PDF com assinaturas enviado para {destinatario}."
+                )
+                messages.success(request, "Etapa registrada. PDF final com assinaturas enviado ao e-mail do solicitante.")
+            except Exception:
+                logger.exception("Falha ao gerar ou enviar PDF final da carga fixa %s.", obj.protocolo)
+                messages.error(request, "A etapa foi registrada, mas houve falha no envio do PDF final. Verifique o e-mail cadastrado e os logs do Render.")
+        else:
+            messages.success(request, "Assinatura autenticada. Etapa registrada e solicitação encaminhada.")
         return redirect("detalhe_carga_fixa", pk=pk)
     policial_solicitante = Policial.objects.filter(user=obj.solicitante).first()
     corset_perguntas = [
