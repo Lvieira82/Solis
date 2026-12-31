@@ -1379,6 +1379,13 @@ def nova_solicitacao(request):
             for erro in erros_arquivo:
                 messages.error(request, erro)
         elif form.is_valid():
+            tipo_formulario = (form.cleaned_data.get("tipo") or "").strip().casefold()
+            if tipo_formulario == "dispensa por apreensão" and not arquivos:
+                messages.error(request, "Para solicitar dispensa por apreensão de arma, é obrigatório anexar o PDF da ocorrência policial.")
+                return render(request, "gestao/solicitacao_form.html", {
+                    "form": form,
+                    "policiais_disponiveis": Policial.objects.select_related("user").exclude(user=request.user).order_by("user__first_name"),
+                })
             if form.cleaned_data.get("tipo") == "Abono de serviço":
                 matricula_abono = (request.POST.get("matricula_abono") or "").strip()
                 modalidade_abono = request.POST.get("modalidade_abono", "").strip()
