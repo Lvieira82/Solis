@@ -774,10 +774,10 @@ def pdf_abono(request, pk):
             .select_related("responsavel", "unidade")
             .order_by("iniciado_em", "id")
         )
-        assinatura_spo = RegistroAuditoria.objects.filter(
+        assinaturas_decisao = list(RegistroAuditoria.objects.filter(
             objeto=f"Abono {obj.protocolo}",
             acao="Assinatura eletrônica de decisão de abono",
-        ).select_related("usuario").order_by("-data_hora").first()
+        ).select_related("usuario").order_by("data_hora"))
         styles = getSampleStyleSheet()
         styles.add(ParagraphStyle(
             name="AbonoCabecalho", parent=styles["Title"],
@@ -877,18 +877,20 @@ def pdf_abono(request, pk):
         ]))
         story.extend([tabela, Spacer(1, 12)])
         status = "DEFERIDO" if obj.etapa == "concluida" else ("INDEFERIDO" if obj.etapa == "indeferida" else obj.get_status_display() if hasattr(obj, "get_status_display") else obj.status)
-        if assinatura_spo:
-            detalhes_assinatura = assinatura_spo.detalhes or ""
+        story.append(Paragraph("<b>5. ASSINATURAS ELETRÔNICAS DOS RESPONSÁVEIS</b>", styles["Heading3"]))
+        for assinatura_decisao in assinaturas_decisao:
+            detalhes_assinatura = assinatura_decisao.detalhes or ""
             import re as _re
-            def _campo_assinatura(chave):
-                correspondencia = _re.search(r"(?:^|; )" + _re.escape(chave) + r": ([^;]+)", detalhes_assinatura)
+            def _campo_assinatura(chave, detalhes=detalhes_assinatura):
+                correspondencia = _re.search(r"(?:^|; )" + _re.escape(chave) + r": ([^;]+)", detalhes)
                 return correspondencia.group(1) if correspondencia else "Não informado"
             story.extend([
-                Paragraph("<b>5. ASSINATURA ELETRÔNICA DO CHEFE DA SPO</b>", styles["Heading3"]),
-                Paragraph(f"<b>{safe(assinatura_spo.usuario.get_full_name() or assinatura_spo.usuario.get_username())}</b>", styles["AbonoCorpo"]),
-                Paragraph(f"Função: Chefe da SPO<br/>Posto/graduação: {safe(_campo_assinatura('posto/graduação'))}<br/>Assinado em: {timezone.localtime(assinatura_spo.data_hora).strftime('%d/%m/%Y às %H:%M:%S')}<br/>Registro de integridade (SHA-256): {safe(_campo_assinatura('assinatura_sha256'))}", styles["AbonoPequeno"]),
+                Paragraph(f"<b>{safe(assinatura_decisao.usuario.get_full_name() or assinatura_decisao.usuario.get_username())}</b>", styles["AbonoCorpo"]),
+                Paragraph(f"Função: {safe(_campo_assinatura('função'))}<br/>Posto/graduação: {safe(_campo_assinatura('posto/graduação'))}<br/>Assinado em: {timezone.localtime(assinatura_decisao.data_hora).strftime('%d/%m/%Y às %H:%M:%S')}<br/>Registro de integridade (SHA-256): {safe(_campo_assinatura('assinatura_sha256'))}", styles["AbonoPequeno"]),
                 Spacer(1, 8),
             ])
+        if not assinaturas_decisao:
+            story.append(Paragraph("Ainda não há decisão autenticada registrada.", styles["AbonoPequeno"]))
         story.extend([
             Paragraph(f"<b>SITUAÇÃO FINAL:</b> {safe(status)}", styles["Normal"]),
             Spacer(1, 10),
@@ -1015,31 +1017,35 @@ def decidir_abono(request, pk):
             objeto=f"Abono {obj.protocolo}",
             detalhes=f"Etapa {etapa}; decisão {decisao}; parecer: {parecer}",
         )
-        if etapa == "spo" and not decisor_comandante:
-            nome_assinante = request.user.get_full_name() or request.user.get_username()
-            policial_assinante = Policial.objects.filter(user=request.user).first()
-            posto_assinante = policial_assinante.posto_graduacao if policial_assinante else ""
-            instante_assinatura = timezone.now()
-            documento_hash = hashlib.sha256(
-                f"{obj.protocolo}|{obj.tipo}|{obj.dados_servico}|{decisao}|{parecer}".encode("utf-8")
-            ).hexdigest()
-            base_assinatura = (
-                f"{obj.pk}|{request.user.pk}|Chefe da SPO|{nome_assinante}|"
-                f"{posto_assinante}|{documento_hash}|{instante_assinatura.isoformat()}"
-            )
-            hash_assinatura = hashlib.sha256(base_assinatura.encode("utf-8")).hexdigest()
-            RegistroAuditoria.objects.create(
-                usuario=request.user,
-                acao="Assinatura eletrônica de decisão de abono",
-                objeto=f"Abono {obj.protocolo}",
-                detalhes=(
-                    f"Responsável: {nome_assinante}; função: Chefe da SPO; "
-                    f"posto/graduação: {posto_assinante or 'Não informado'}; "
-                    f"decisão: {decisao}; assinado_em: {instante_assinatura.isoformat()}; "
-                    f"documento_sha256: {documento_hash}; assinatura_sha256: {hash_assinatura}"
-                ),
-                data_hora=instante_assinatura,
-            )
+        nome_assinante = request.user.get_full_name() or request.user.get_username()
+        policial_assinante = Policial.objects.filter(user=request.user).first()
+        posto_assinante = policial_assinante.posto_graduacao if policial_assinante else ""
+        papel_assinante = (
+            "Comandante" if decisor_comandante or etapa == "comandante"
+            else "Subcomandante" if etapa == "subcomandante"
+            else "Chefe da SPO"
+        )
+        instante_assinatura = timezone.now()
+        documento_hash = hashlib.sha256(
+            f"{obj.protocolo}|{obj.tipo}|{obj.dados_servico}|{etapa}|{decisao}|{parecer}".encode("utf-8")
+        ).hexdigest()
+        base_assinatura = (
+            f"{obj.pk}|{request.user.pk}|{papel_assinante}|{nome_assinante}|"
+            f"{posto_assinante}|{documento_hash}|{instante_assinatura.isoformat()}"
+        )
+        hash_assinatura = hashlib.sha256(base_assinatura.encode("utf-8")).hexdigest()
+        RegistroAuditoria.objects.create(
+            usuario=request.user,
+            acao="Assinatura eletrônica de decisão de abono",
+            objeto=f"Abono {obj.protocolo}",
+            detalhes=(
+                f"Responsável: {nome_assinante}; função: {papel_assinante}; "
+                f"posto/graduação: {posto_assinante or 'Não informado'}; "
+                f"decisão: {decisao}; assinado_em: {instante_assinatura.isoformat()}; "
+                f"documento_sha256: {documento_hash}; assinatura_sha256: {hash_assinatura}"
+            ),
+            data_hora=instante_assinatura,
+        )
         status_final = "INDEFERIDA" if decisao == "negar" else ("DEFERIDA" if decisor_comandante or etapa in ("spo", "comandante") else None)
         if status_final:
             destinatarios = [obj.solicitante.email, obj.email_solicitado]
