@@ -639,8 +639,8 @@ def tramitadas(request):
             mat = policial.matricula if policial else obj.solicitante.username
             if matricula and matricula.casefold() not in str(mat).casefold(): continue
             nome_secao = etapas_secao.get(obj.etapa, 'Finalizada')
-            if secao and secao != 'carga_fixa' and secao.casefold() not in nome_secao.casefold(): continue
-            situacao = 'Indeferida' if obj.etapa in ('indeferida', 'encerrada') else ('Deferida' if obj.etapa == 'concluida' and obj.decisao_comandante.upper().startswith('DEFERIDO') else ('Concluída' if obj.etapa == 'concluida' else 'Em análise'))
+            if secao and secao != 'carga_fixa' and secao.casefold() not in {'smp': 'smp', 'corset': 'corset', 'saa': 'sso/rh', 'sso': 'sso/rh', 'comando': 'comando'}.get(secao.casefold(), nome_secao.casefold()): continue
+            situacao = 'Indeferida' if obj.etapa in ('indeferida', 'encerrada') else ('Deferida' if obj.etapa == 'concluida' and (obj.decisao_comandante or '').upper().startswith('DEFERIDO') else ('Concluída' if obj.etapa == 'concluida' else 'Em análise'))
             registros.append({'tipo': 'Carga fixa de material bélico', 'tipo_codigo': 'carga_fixa', 'secao': nome_secao, 'secao_codigo': nome_secao.casefold(), 'protocolo': obj.protocolo, 'solicitante': obj.solicitante.get_full_name() or obj.solicitante.username, 'matricula': mat, 'data': obj.criada_em, 'status': situacao, 'url': reverse('detalhe_carga_fixa', args=[obj.pk])})
     if status: registros = [r for r in registros if r['status'].casefold() == status.casefold()]
     registros.sort(key=lambda r: r['data'], reverse=True)
