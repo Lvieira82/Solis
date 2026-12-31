@@ -51,7 +51,10 @@ class SolicitacaoForm(forms.ModelForm):
             self.add_error("descricao", "Informe os detalhes da solicitação.")
         if data.get("tipo") and not TipoSolicitacao.objects.filter(nome=data["tipo"], ativo=True).exists():
             self.add_error("tipo", "Este tipo de solicitação não está disponível.")
-        if "permuta" in (data.get("tipo") or "").lower():
+        tipo_normalizado = (data.get("tipo") or "").strip().casefold()
+        if tipo_normalizado in {"folga", "dispensa por apreensão"} and not data.get("data_servico_solicitante"):
+            self.add_error("data_servico_solicitante", "Informe a data pretendida para usufruir o benefício.")
+        if "permuta" in tipo_normalizado:
             data_solicitante = data.get("data_servico_solicitante")
             data_solicitado = data.get("data_servico_solicitado")
             if not data_solicitante:
