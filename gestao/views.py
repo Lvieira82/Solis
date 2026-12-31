@@ -2974,7 +2974,9 @@ def verificar_data_dispensa(request):
     credito = CreditoDispensa.objects.select_related("concessao").filter(pk=credito_id, policial=policial).first()
     if not credito or credito.saldo < 1:
         return JsonResponse({"permitida": False, "mensagem": "Crédito indisponível."}, status=403)
-    motivo = _motivo_bloqueio_dispensa(dia, credito.concessao)
+    motivo = _motivo_bloqueio_global_beneficio(dia)
+    if not motivo:
+        motivo = _motivo_bloqueio_dispensa(dia, credito.concessao)
     if not motivo:
         escala = EscalaServico.objects.filter(data=dia, ambiente_teste=False, importacao__isnull=False).first()
         if not escala:
@@ -3006,6 +3008,10 @@ def solicitar_dispensa_autorizada(request):
             messages.error(request, "Você não possui saldo disponível neste crédito.")
             return redirect("seus_creditos")
         concessao = credito.concessao
+        motivo_bloqueio_global = _motivo_bloqueio_global_beneficio(dia)
+        if motivo_bloqueio_global:
+            messages.error(request, motivo_bloqueio_global)
+            return redirect("seus_creditos")
         if concessao.prazo_inicio and dia < concessao.prazo_inicio or concessao.prazo_fim and dia > concessao.prazo_fim:
             messages.error(request, "A data está fora do prazo de utilização concedido.")
             return redirect("seus_creditos")
