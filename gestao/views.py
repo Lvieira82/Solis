@@ -1112,7 +1112,9 @@ def decidir_solicitacao(request, pk):
                 if not dia_beneficio or not escala_beneficio:
                     messages.error(request, "Não foi possível confirmar a escala oficial da data pretendida. A decisão não foi registrada.")
                     return redirect("detalhe_solicitacao", pk=pk)
-                motivo_efetivo = _motivo_limite_efetivo_dispensa(escala_beneficio, policial_beneficio) if policial_beneficio else "Cadastro funcional do solicitante não localizado."
+                motivo_efetivo = _motivo_bloqueio_global_beneficio(dia_beneficio)
+                if not motivo_efetivo:
+                    motivo_efetivo = _motivo_limite_efetivo_dispensa(escala_beneficio, policial_beneficio) if policial_beneficio else "Cadastro funcional do solicitante não localizado."
                 if motivo_efetivo:
                     messages.error(request, motivo_efetivo)
                     return redirect("detalhe_solicitacao", pk=pk)
@@ -1485,6 +1487,13 @@ def nova_solicitacao(request):
                 ).first() if data_beneficio else None
                 if not escala_beneficio:
                     messages.error(request, "Não existe escala oficial importada para a data pretendida. Escolha outra data ou procure a SPO.")
+                    return render(request, "gestao/solicitacao_form.html", {
+                        "form": form,
+                        "policiais_disponiveis": Policial.objects.select_related("user").exclude(user=request.user).order_by("user__first_name"),
+                    })
+                motivo_bloqueio = _motivo_bloqueio_global_beneficio(data_beneficio)
+                if motivo_bloqueio:
+                    messages.error(request, motivo_bloqueio)
                     return render(request, "gestao/solicitacao_form.html", {
                         "form": form,
                         "policiais_disponiveis": Policial.objects.select_related("user").exclude(user=request.user).order_by("user__first_name"),
@@ -2864,6 +2873,19 @@ def _motivo_bloqueio_dispensa(dia, concessao):
     return ""
 
 
+def _motivo_bloqueio_global_beneficio(dia):
+    """Aplica períodos bloqueados pelo Comandante a qualquer folga/dispensa."""
+    concessoes = ConcessaoDispensa.objects.all().only(
+        "bloqueio_inicio", "bloqueio_fim", "periodos_bloqueados",
+        "bloquear_fins_semana", "bloquear_feriados"
+    )
+    for concessao in concessoes.iterator():
+        motivo = _motivo_bloqueio_dispensa(dia, concessao)
+        if motivo:
+            return motivo
+    return ""
+
+
 def _secao_operacional_abrangida(secao):
     """Identifica as seções operacionais do 2º ao 5º PEL."""
     import re
@@ -2931,10 +2953,12 @@ def verificar_data_beneficio(request):
             "permitida": False,
             "mensagem": "Não existe escala oficial importada para a data pretendida.",
         })
-    motivo = _motivo_limite_efetivo_dispensa(escala, policial)
+    motivo = _motivo_bloqueio_global_beneficio(dia)
+    if not motivo:
+        motivo = _motivo_limite_efetivo_dispensa(escala, policial)
     return JsonResponse({
         "permitida": not bool(motivo),
-        "mensagem": motivo or "Data disponível. O efetivo operacional permanece dentro do mínimo estabelecido.",
+        "mensagem": motivo or "Data disponível. Os períodos bloqueados e o efetivo mínimo foram respeitados.",
     })
 
 
