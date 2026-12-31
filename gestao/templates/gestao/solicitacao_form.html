@@ -51,7 +51,8 @@ document.addEventListener("DOMContentLoaded",function(){
  let timer=null,ultima="";
  const camposAbono=document.getElementById("campos-abono"),matAbono=document.getElementById("matricula-abono"),modalAbono=document.getElementById("modalidade-abono"),dadosAbono=document.getElementById("dados-servico-abono"),dataAbono=document.getElementById("data-servico-abono"),nomeAbono=document.getElementById("nome-abono"),emailAbono=document.getElementById("email-abono"),retornoAbono=document.getElementById("retorno-abono");
  async function buscarAbono(){const valor=matAbono.value.trim();if(!valor){nomeAbono.value="";emailAbono.value="";return;}retornoAbono.textContent="Consultando cadastro...";try{const resp=await fetch("{% url 'consultar_policial_matricula' %}?matricula="+encodeURIComponent(valor));const d=await resp.json();if(!resp.ok||!d.encontrado||d.id==="{{ request.user.id }}"){nomeAbono.value="";emailAbono.value="";retornoAbono.textContent=d.mensagem||"Informe outro policial ativo.";return;}matAbono.value=d.matricula;nomeAbono.value=d.nome;emailAbono.value=d.email;retornoAbono.textContent="Policial localizado. Não é necessário estar na escala.";}catch(e){retornoAbono.textContent="Falha na consulta. Tente novamente.";}}
- function atualizar(){const v=(tipo.value||"").toLowerCase(),permuta=v.includes("permuta"),abono=v==="abono de serviço",beneficio=["folga","dispensa por apreensão"].includes(v);campo.hidden=!permuta;datas.hidden=!permuta;campoBeneficio.hidden=!beneficio;dataBeneficio.required=beneficio;dataBeneficio.disabled=!beneficio;const dataPermuta=document.getElementById("id_data_servico_solicitante"),dataOutro=document.getElementById("id_data_servico_solicitado");dataPermuta.disabled=!permuta;dataOutro.disabled=!permuta;camposAbono.hidden=!abono;document.getElementById("descricao-comum").hidden=abono;matricula.required=permuta;dataPermuta.required=permuta;dataOutro.required=permuta;matAbono.required=abono;modalAbono.required=abono;dadosAbono.required=abono;dataAbono.required=abono;}
+ const campoComprovantes=document.getElementById("campo-comprovantes"),comprovantes=document.getElementById("id_comprovantes"),avisoComprovantes=document.getElementById("aviso-comprovantes");
+ function atualizar(){const v=(tipo.value||"").toLowerCase(),permuta=v.includes("permuta"),abono=v==="abono de serviço",beneficio=["folga","dispensa por apreensão"].includes(v),arma=v==="dispensa por apreensão";campo.hidden=!permuta;datas.hidden=!permuta;campoBeneficio.hidden=!beneficio;dataBeneficio.required=beneficio;dataBeneficio.disabled=!beneficio;const dataPermuta=document.getElementById("id_data_servico_solicitante"),dataOutro=document.getElementById("id_data_servico_solicitado");dataPermuta.disabled=!permuta;dataOutro.disabled=!permuta;camposAbono.hidden=!abono;document.getElementById("descricao-comum").hidden=abono;matricula.required=permuta;dataPermuta.required=permuta;dataOutro.required=permuta;matAbono.required=abono;modalAbono.required=abono;dadosAbono.required=abono;dataAbono.required=abono;comprovantes.required=arma;avisoComprovantes.textContent=arma?"OBRIGATÓRIO: anexe o PDF da ocorrência policial que comprova a apreensão da arma. A solicitação não será protocolada sem esse documento.":"Você pode anexar documentos em PDF para fundamentar a solicitação. Para dispensa por apreensão de arma, a ocorrência policial é obrigatória.";campoComprovantes.querySelector("h3").textContent=arma?"Ocorrência policial — documento obrigatório":"Comprovantes";}
  async function buscar(){
   const valor=matricula.value.trim();
   if(!valor){id.value="";matriculaHidden.value="";nome.value="";email.value="";posto.value="";unidade.value="";retorno.textContent="Digite a matrícula para carregar os dados do policial.";return;}
@@ -90,6 +91,7 @@ document.addEventListener("DOMContentLoaded",function(){
  formulario.addEventListener("submit",function(event){
   erroEnvio.hidden=true;erroEnvio.textContent="";
   const modalidade=(tipo.value||"").toLowerCase();
+  if(modalidade==="dispensa por apreensão"&&!comprovantes.files.length){event.preventDefault();erroEnvio.textContent="Para solicitar dispensa por apreensão de arma, anexe o PDF da ocorrência policial.";erroEnvio.hidden=false;erroEnvio.scrollIntoView({behavior:"smooth",block:"center"});comprovantes.focus();return;}
   if(["folga","dispensa por apreensão"].includes(modalidade)){
    if(!dataBeneficio.value){event.preventDefault();dataBeneficio.reportValidity();return;}
    if(!dataBeneficioPermitida){event.preventDefault();if(!retornoDataBeneficio.textContent)verificarDataBeneficio();dataBeneficio.reportValidity();return;}
@@ -112,15 +114,17 @@ document.addEventListener("DOMContentLoaded",function(){
 });
 </script>
 <div id="descricao-comum"><label>Descrição / justificativa{{ form.descricao }}</label></div>
-<div class="panel" style="margin-top:18px;padding:18px;background:#f8f6f2">
-<h3 style="margin-top:0">Comprovantes (opcional, mas recomendado)</h3>
-<p class="muted">Você pode anexar um ou mais arquivos PDF, de até 10 MB cada. Os documentos ajudam a fundamentar a análise, mas não são obrigatórios para protocolar a solicitação.</p>
+<div id="campo-comprovantes" class="panel" style="margin-top:18px;padding:18px;background:#f8f6f2">
+<h3 style="margin-top:0">Comprovantes</h3>
+<p class="muted" id="aviso-comprovantes">Você pode anexar documentos em PDF para fundamentar a solicitação. Para dispensa por apreensão de arma, a ocorrência policial é obrigatória.</p>
+<p class="muted">São aceitos até 5 arquivos PDF, de até 10 MB cada.</p>
 <ul>
+<li><b>Dispensa por apreensão de arma:</b> ocorrência policial em PDF — obrigatória.</li>
 <li><b>Folga:</b> ocorrência/registro do SISGESPOL, quando houver.</li>
 <li><b>Viagem:</b> passagem, comprovante de compra ou reserva de hotel, quando disponível.</li>
 <li><b>Outras modalidades:</b> documentos que esclareçam ou comprovem o motivo do pedido.</li>
 </ul>
-<label for="id_comprovantes">Selecionar comprovantes em PDF</label>
+<label for="id_comprovantes">Selecionar comprovante(s) em PDF</label>
 <input id="id_comprovantes" class="field" type="file" name="comprovantes" accept="application/pdf,.pdf" multiple>
 </div>
 {% for error in form.non_field_errors %}<p class="error">{{ error }}</p>{% endfor %}
