@@ -71,7 +71,9 @@
       <div class="cf-options"><label><input type="radio" name="decisao" value="sim" required> DEFERIR</label><label><input type="radio" name="decisao" value="nao" required> INDEFERIR</label></div>
       <label>Despacho / fundamentação<textarea class="field" name="parecer" rows="5" required></textarea></label><div class="cf-sign">Comandante da 95ª CIPM · Assinatura eletrônica e data registradas pelo sistema</div>
     {% endif %}
-    <button class="btn primary">Registrar e encaminhar</button>
+    <label>Senha de acesso para autenticar sua assinatura<input class="field" type="password" name="senha_assinatura" autocomplete="current-password" required></label>
+    <p class="cf-muted">A senha é validada pelo sistema e nunca é armazenada neste formulário. A assinatura será registrada com data, responsável e hash de autenticação.</p>
+    <button class="btn primary">Autenticar assinatura e encaminhar</button>
   </form>
   {% endif %}
 </section>
