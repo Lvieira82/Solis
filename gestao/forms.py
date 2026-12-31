@@ -39,7 +39,7 @@ class SolicitacaoForm(forms.ModelForm):
         self.fields["tipo"].choices = [("", "Selecione o tipo")] + [
             (
                 tipo.nome,
-                "Permuta de serviço extra" if tipo.nome == "Permuta de serviço" else tipo.nome,
+                "Permuta de serviço extra" if tipo.nome == "Permuta de serviço" else ("Dispensa por apreensão de arma" if tipo.nome == "Dispensa por apreensão" else tipo.nome),
             )
             for tipo in tipos
         ]
