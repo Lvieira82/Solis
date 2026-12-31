@@ -980,8 +980,8 @@ def decidir_abono(request, pk):
             obj.decisao_comandante = ("DEFERIDO: " if decisao == "autorizar" else "INDEFERIDO: ") + parecer
             proxima = "concluida"
         elif etapa == "spo":
-            obj.parecer_chefe = parecer
-            proxima = "subcomandante"
+            obj.parecer_chefe = ("DEFERIDO: " if decisao == "autorizar" else "INDEFERIDO: ") + parecer
+            proxima = "concluida"
         elif etapa == "subcomandante":
             obj.parecer_subcomandante = parecer
             proxima = "comandante"
@@ -1013,7 +1013,7 @@ def decidir_abono(request, pk):
                 destinatarios, assunto, protocolo, tipo, dados_servico, status_final,
                 Abono.objects.select_related("solicitante").get(pk=abono_id), "abono",
             ))
-    messages.success(request, "Parecer registrado e encaminhado à próxima autoridade." if decisao == "autorizar" and etapa != "comandante" else ("Abono deferido pelo Comandante." if decisao == "autorizar" else "Abono indeferido."))
+    messages.success(request, "Abono deferido e encerrado na SPO." if decisao == "autorizar" and etapa == "spo" else ("Abono deferido pelo Comandante." if decisao == "autorizar" else "Abono indeferido."))
     return redirect("analisar_solicitacoes")
 
 
@@ -1055,12 +1055,29 @@ def decidir_solicitacao(request, pk):
             if not autorizado:
                 return HttpResponseForbidden("Você não pode analisar esta etapa.")
 
+            tipo_normalizado = (obj.tipo or "").strip().casefold()
+            encerra_na_spo = tipo_normalizado in {"dispensa por apreensão", "permuta de serviço", "permuta de serviço extra"}
+
+            if decisao == "autorizar" and tipo_normalizado in {"folga", "dispensa por apreensão"}:
+                dia_beneficio = obj.data_servico_solicitante
+                escala_beneficio = EscalaServico.objects.filter(
+                    data=dia_beneficio, ambiente_teste=False, importacao__isnull=False
+                ).first() if dia_beneficio else None
+                policial_beneficio = Policial.objects.filter(user=obj.solicitante).first()
+                if not dia_beneficio or not escala_beneficio:
+                    messages.error(request, "Não foi possível confirmar a escala oficial da data pretendida. A decisão não foi registrada.")
+                    return redirect("detalhe_solicitacao", pk=pk)
+                motivo_efetivo = _motivo_limite_efetivo_dispensa(escala_beneficio, policial_beneficio) if policial_beneficio else "Cadastro funcional do solicitante não localizado."
+                if motivo_efetivo:
+                    messages.error(request, motivo_efetivo)
+                    return redirect("detalhe_solicitacao", pk=pk)
+
             if decisor_comandante:
                 obj.decisao_comandante = ("DEFERIDO: " if decisao == "autorizar" else "INDEFERIDO: ") + parecer
                 proxima = "concluida"
             elif etapa == "spo":
-                obj.parecer_spo = parecer
-                proxima = "subcomandante"
+                obj.parecer_spo = ("DEFERIDO: " if decisao == "autorizar" else "INDEFERIDO: ") + parecer
+                proxima = "concluida" if encerra_na_spo else "subcomandante"
             elif etapa == "subcomandante":
                 obj.parecer_subcomandante = parecer
                 proxima = "comandante"
@@ -1099,7 +1116,7 @@ def decidir_solicitacao(request, pk):
                 detalhes=f"Etapa: {etapa}; decisão: {decisao}; parecer: {parecer}",
             )
 
-            status_final = "INDEFERIDA" if decisao == "negar" else ("DEFERIDA" if decisor_comandante or etapa == "comandante" else None)
+            status_final = "INDEFERIDA" if decisao == "negar" else ("DEFERIDA" if decisor_comandante or etapa == "comandante" or (etapa == "spo" and encerra_na_spo) else None)
             if status_final:
                 tramitacao = TramitacaoSolicitacao.objects.select_related("solicitado").filter(solicitacao=obj).first()
                 destinatarios = [obj.solicitante.email if obj.solicitante else None]
@@ -1121,6 +1138,8 @@ def decidir_solicitacao(request, pk):
             messages.success(request, "Solicitação indeferida e decisão registrada.")
         elif etapa == "comandante":
             messages.success(request, "Decisão final do Comandante registrada. Solicitação deferida.")
+        elif etapa == "spo" and (obj.tipo or "").strip().casefold() in {"dispensa por apreensão", "permuta de serviço", "permuta de serviço extra"}:
+            messages.success(request, "Solicitação deferida e encerrada na SPO.")
         else:
             messages.success(request, "Parecer registrado e solicitação encaminhada à próxima autoridade.")
         return redirect("analisar_solicitacoes")
@@ -1372,6 +1391,26 @@ def nova_solicitacao(request):
                     )
                 return redirect("dashboard")
             policial = Policial.objects.filter(user=request.user).first()
+            tipo_solicitado = (form.cleaned_data.get("tipo") or "").strip().casefold()
+            if tipo_solicitado in {"folga", "dispensa por apreensão"}:
+                data_beneficio = form.cleaned_data.get("data_servico_solicitante")
+                escala_beneficio = EscalaServico.objects.filter(
+                    data=data_beneficio, ambiente_teste=False, importacao__isnull=False
+                ).first() if data_beneficio else None
+                if not escala_beneficio:
+                    messages.error(request, "Não existe escala oficial importada para a data pretendida. Escolha outra data ou procure a SPO.")
+                    return render(request, "gestao/solicitacao_form.html", {
+                        "form": form,
+                        "policiais_disponiveis": Policial.objects.select_related("user").exclude(user=request.user).order_by("user__first_name"),
+                    })
+                if policial:
+                    motivo_efetivo = _motivo_limite_efetivo_dispensa(escala_beneficio, policial)
+                    if motivo_efetivo:
+                        messages.error(request, motivo_efetivo)
+                        return render(request, "gestao/solicitacao_form.html", {
+                            "form": form,
+                            "policiais_disponiveis": Policial.objects.select_related("user").exclude(user=request.user).order_by("user__first_name"),
+                        })
             if not policial:
                 messages.error(request, "Seu usuário ainda não possui cadastro funcional vinculado. Procure a Administração.")
                 return render(request, "gestao/solicitacao_form.html", {"form": form, "policiais_disponiveis": Policial.objects.select_related("user").exclude(user=request.user).order_by("user__first_name")})
