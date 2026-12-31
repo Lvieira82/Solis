@@ -2879,6 +2879,7 @@ def _parse_data_intervalo(texto, ano):
         return None,None
 
 
+@transaction.atomic
 @login_required
 def importar_escala_oficial(request):
     if not (request.user.is_staff or request.user.is_superuser):
