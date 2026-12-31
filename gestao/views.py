@@ -602,6 +602,53 @@ def detalhe_carga_fixa(request, pk):
 
 
 @login_required
+def tramitadas(request):
+    grupos = set(request.user.groups.values_list('name', flat=True))
+    autorizado = request.user.is_staff or request.user.is_superuser or bool(grupos.intersection({'Administrador', 'Chefe de seção', 'Chefe de pelotão', 'Subcomandante', 'Comandante'})) or _usuario_responsavel_carga_fixa(request.user)
+    if not autorizado:
+        return HttpResponseForbidden('Área exclusiva às chefias e seções da 95ª CIPM.')
+    tipo = request.GET.get('tipo', '').strip()
+    secao = request.GET.get('secao', '').strip()
+    status = request.GET.get('status', '').strip()
+    matricula = request.GET.get('matricula', '').strip()
+    registros = []
+    if not tipo or tipo == 'solicitacao':
+        qs = Solicitacao.objects.select_related('solicitante', 'unidade_origem').all()
+        if secao: qs = qs.filter(unidade_origem__sigla=secao)
+        for obj in qs:
+            policial = Policial.objects.filter(user=obj.solicitante).first()
+            mat = policial.matricula if policial else obj.solicitante.username
+            if matricula and matricula.casefold() not in str(mat).casefold(): continue
+            tr = TramitacaoSolicitacao.objects.filter(solicitacao=obj).first()
+            situacao = 'Indeferida' if obj.etapa == 'indeferida' or (tr and tr.status_aceite == 'recusada') else ('Deferida' if obj.etapa == 'concluida' and any(x in (obj.decisao_comandante or '').lower() for x in ('defer', 'autoriz', 'aprov')) else ('Concluída' if obj.etapa == 'concluida' else 'Em análise'))
+            registros.append({'tipo': obj.tipo, 'tipo_codigo': 'solicitacao', 'secao': obj.unidade_origem.nome if obj.unidade_origem else 'Não informada', 'secao_codigo': obj.unidade_origem.sigla if obj.unidade_origem else '', 'protocolo': obj.protocolo, 'solicitante': obj.solicitante.get_full_name() or obj.solicitante.username, 'matricula': mat, 'data': obj.data_criacao, 'status': situacao, 'url': reverse('detalhe_solicitacao', args=[obj.pk])})
+    if not tipo or tipo == 'abono':
+        qs = Abono.objects.select_related('solicitante', 'unidade_origem').all()
+        if secao: qs = qs.filter(unidade_origem__sigla=secao)
+        for obj in qs:
+            policial = Policial.objects.filter(user=obj.solicitante).first()
+            mat = policial.matricula if policial else obj.solicitante.username
+            if matricula and matricula.casefold() not in str(mat).casefold(): continue
+            situacao = 'Indeferida' if obj.etapa == 'indeferida' else ('Deferida' if obj.etapa == 'concluida' else 'Em análise')
+            registros.append({'tipo': obj.get_tipo_display(), 'tipo_codigo': 'abono', 'secao': obj.unidade_origem.nome if obj.unidade_origem else 'Não informada', 'secao_codigo': obj.unidade_origem.sigla if obj.unidade_origem else '', 'protocolo': obj.protocolo, 'solicitante': obj.solicitante.get_full_name() or obj.solicitante.username, 'matricula': mat, 'data': obj.data_criacao, 'status': situacao, 'url': reverse('detalhe_abono', args=[obj.pk])})
+    if not tipo or tipo == 'carga_fixa':
+        qs = SolicitacaoCargaFixa.objects.select_related('solicitante').all()
+        etapas_secao = {'smp': 'SMP', 'corset': 'CORSET', 'saa': 'SSO/RH', 'comandante': 'Comando'}
+        for obj in qs:
+            policial = Policial.objects.filter(user=obj.solicitante).first()
+            mat = policial.matricula if policial else obj.solicitante.username
+            if matricula and matricula.casefold() not in str(mat).casefold(): continue
+            nome_secao = etapas_secao.get(obj.etapa, 'Finalizada')
+            if secao and secao != 'carga_fixa' and secao.casefold() not in nome_secao.casefold(): continue
+            situacao = 'Indeferida' if obj.etapa in ('indeferida', 'encerrada') else ('Deferida' if obj.etapa == 'concluida' and obj.decisao_comandante.upper().startswith('DEFERIDO') else ('Concluída' if obj.etapa == 'concluida' else 'Em análise'))
+            registros.append({'tipo': 'Carga fixa de material bélico', 'tipo_codigo': 'carga_fixa', 'secao': nome_secao, 'secao_codigo': nome_secao.casefold(), 'protocolo': obj.protocolo, 'solicitante': obj.solicitante.get_full_name() or obj.solicitante.username, 'matricula': mat, 'data': obj.criada_em, 'status': situacao, 'url': reverse('detalhe_carga_fixa', args=[obj.pk])})
+    if status: registros = [r for r in registros if r['status'].casefold() == status.casefold()]
+    registros.sort(key=lambda r: r['data'], reverse=True)
+    secoes = list(UnidadeOrganizacional.objects.filter(ativa=True).order_by('nome').values_list('sigla', 'nome'))
+    return render(request, 'gestao/tramitadas.html', {'registros': registros, 'secoes': secoes, 'f_tipo': tipo, 'f_secao': secao, 'f_status': status, 'f_matricula': matricula})
+
+
+@login_required
 def analisar_solicitacoes(request):
     grupos = set(request.user.groups.values_list("name", flat=True))
     etapas = [etapa for etapa, nomes in [
