@@ -11,7 +11,7 @@
       {% if perfil_usuario and perfil_usuario.foto %}
         <img id="profile-photo-preview" class="profile-photo-large" src="{{ perfil_usuario.foto.url }}" alt="Foto do perfil">
       {% else %}
-        <div id="profile-photo-placeholder" class="profile-photo-placeholder">{{ user.username|slice:":1"|upper }}</div>
+        <div id="profile-photo-placeholder" class="profile-photo-placeholder">FOTO</div>
         <img id="profile-photo-preview" class="profile-photo-large" alt="Pré-visualização da foto" hidden>
       {% endif %}
     </div>
