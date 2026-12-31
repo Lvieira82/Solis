@@ -1478,7 +1478,7 @@ def nova_solicitacao(request):
                 return redirect("dashboard")
             policial = Policial.objects.filter(user=request.user).first()
             tipo_solicitado = (form.cleaned_data.get("tipo") or "").strip().casefold()
-            if tipo_solicitado in {"folga", "dispensa por apreensão"}:
+            if tipo_solicitado == "folga" or tipo_solicitado.startswith("dispensa por apreensão"):
                 data_beneficio = form.cleaned_data.get("data_servico_solicitante")
                 escala_beneficio = EscalaServico.objects.filter(
                     data=data_beneficio, ambiente_teste=False, importacao__isnull=False
