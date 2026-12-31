@@ -1001,7 +1001,7 @@ def decidir_abono(request, pk):
             objeto=f"Abono {obj.protocolo}",
             detalhes=f"Etapa {etapa}; decisão {decisao}; parecer: {parecer}",
         )
-        status_final = "INDEFERIDA" if decisao == "negar" else ("DEFERIDA" if decisor_comandante or etapa == "comandante" else None)
+        status_final = "INDEFERIDA" if decisao == "negar" else ("DEFERIDA" if decisor_comandante or etapa in ("spo", "comandante") else None)
         if status_final:
             destinatarios = [obj.solicitante.email, obj.email_solicitado]
             dados_servico = f"Data: {obj.data_servico:%d/%m/%Y}; descrição: {obj.dados_servico}" if obj.data_servico else obj.dados_servico
@@ -2808,6 +2808,32 @@ def _motivo_limite_efetivo_dispensa(escala, policial):
         return (f"Dispensa não permitida: o efetivo operacional ficaria com "
                 f"{efetivo_apos_dispensa} policial(is), abaixo do mínimo de 7.")
     return ""
+
+
+@login_required
+def verificar_data_beneficio(request):
+    """Verifica escala oficial e efetivo mínimo antes do protocolo de folga/dispensa."""
+    from datetime import date
+    try:
+        dia = date.fromisoformat(request.GET.get("data", ""))
+    except (TypeError, ValueError):
+        return JsonResponse({"permitida": False, "mensagem": "Informe uma data válida."}, status=400)
+    policial = Policial.objects.filter(user=request.user).first()
+    if not policial:
+        return JsonResponse({"permitida": False, "mensagem": "Cadastro funcional não localizado."}, status=403)
+    escala = EscalaServico.objects.filter(
+        data=dia, ambiente_teste=False, importacao__isnull=False
+    ).first()
+    if not escala:
+        return JsonResponse({
+            "permitida": False,
+            "mensagem": "Não existe escala oficial importada para a data pretendida.",
+        })
+    motivo = _motivo_limite_efetivo_dispensa(escala, policial)
+    return JsonResponse({
+        "permitida": not bool(motivo),
+        "mensagem": motivo or "Data disponível. O efetivo operacional permanece dentro do mínimo estabelecido.",
+    })
 
 
 @login_required
