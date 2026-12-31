@@ -1,4 +1,12 @@
 {% extends 'gestao/base.html' %}{% block content %}
 <a class="back" href="{% url 'dashboard' %}">← Voltar ao painel</a><div class="page-heading"><div class="eyebrow">GESTÃO DE EFETIVO</div><h1>Importar escala oficial</h1><p class="muted">Envie o PDF assinado/publicado. O SOLIS preservará o arquivo original e criará os registros digitais diários usando os códigos e horários da legenda.</p></div>
-<section class="panel"><form method="post" enctype="multipart/form-data">{% csrf_token %}<label>Arquivo PDF da escala<input class="field" type="file" name="arquivo" accept="application/pdf,.pdf" required></label><div class="callout">A importação não altera o PDF original. Matrículas sem correspondência no cadastro serão preservadas e listadas como pendências de vínculo.</div><div class="form-actions"><button class="btn primary" type="submit">Importar e gerar escala digital</button><a class="btn secondary" href="{% url 'escala_digital' %}">Abrir escala digital</a></div></form></section>
+<section class="panel"><form method="post" enctype="multipart/form-data" id="form-importar-escala">{% csrf_token %}<label>Arquivo PDF da escala<input class="field" type="file" name="arquivo" accept="application/pdf,.pdf" required></label><div class="callout">A importação não altera o PDF original. Matrículas sem correspondência no cadastro serão preservadas e listadas como pendências de vínculo.</div><label class="callout" style="display:flex;gap:10px;align-items:flex-start;margin-top:14px"><input type="checkbox" name="confirmar_substituicao" value="1" style="margin-top:4px"><span><strong>Confirmo a substituição da escala existente, caso haja sobreposição de datas.</strong><br>As linhas digitais do período serão substituídas pela nova escala. O histórico das importações anteriores será preservado como inativo e os registros de utilização de dispensas permanecerão vinculados aos respectivos dias.</span></label><div class="form-actions"><button class="btn primary" type="submit">Importar / substituir escala</button><a class="btn secondary" href="{% url 'escala_digital' %}">Abrir escala digital</a></div></form></section>
+<script>
+document.getElementById("form-importar-escala")?.addEventListener("submit", function(event) {
+  const confirmar = this.querySelector('[name="confirmar_substituicao"]')?.checked;
+  if (confirmar && !window.confirm("Confirma a substituição da escala oficial nas datas coincidentes? A escala anterior ficará inativa e os registros digitais desse período serão substituídos.")) {
+    event.preventDefault();
+  }
+});
+</script>
 {% endblock %}
