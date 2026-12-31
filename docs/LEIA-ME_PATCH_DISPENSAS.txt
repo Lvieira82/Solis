@@ -1,0 +1,15 @@
+PATCH SOLIS — EFETIVO OPERACIONAL MÍNIMO
+
+A alteração principal está em gestao/views.py.
+
+Regra:
+- considera os pelotões operacionais do 2º ao 5º PEL;
+- inclui Motociclistas e PETO no 5º PEL;
+- conta policiais distintos com jornada reconhecida e status escalado;
+- impede a dispensa se a retirada deixar menos de 7 policiais no efetivo operacional diário.
+
+A validação ocorre tanto na consulta de disponibilidade quanto no processamento POST. Permanecem as demais regras já existentes, inclusive o limite geral de duas dispensas por dia.
+
+O inventário funcional está em docs/ANALISE_FUNCIONALIDADES_DISPENSAS_SOLIS.txt.
+
+Antes da produção, homologar com escalas mensais reais e verificar a nomenclatura das seções e os códigos de jornada importados.
