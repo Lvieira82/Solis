@@ -28,6 +28,7 @@ urlpatterns = [
     path("escala-teste/", views.escala_teste, name="escala_teste"),
     path("dispensas/solicitar/", views.solicitar_dispensa_autorizada, name="solicitar_dispensa_autorizada"),
     path("dispensas/verificar-data/", views.verificar_data_dispensa, name="verificar_data_dispensa"),
+    path("dispensas/verificar-beneficio/", views.verificar_data_beneficio, name="verificar_data_beneficio"),
     path("", views.dashboard, name="dashboard"),
     path("solicitacoes/analisar/", views.analisar_solicitacoes, name="analisar_solicitacoes"),
     path("tramitadas/", views.tramitadas, name="tramitadas"),
