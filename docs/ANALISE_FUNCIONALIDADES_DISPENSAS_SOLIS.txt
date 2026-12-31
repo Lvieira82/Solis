@@ -1,0 +1,40 @@
+INVENTÁRIO FUNCIONAL — DISPENSAS DO SOLIS
+Data: 31/12/2026
+
+1. CONCESSÃO DE CRÉDITOS
+- Gestão concede créditos de dispensa a um policial ou ao efetivo selecionado.
+- Define quantidade, motivo e prazo de utilização.
+- Permite bloquear períodos específicos, fins de semana e feriados.
+- A revogação preserva os créditos já utilizados e elimina apenas o saldo disponível.
+
+2. CONSULTA PELO POLICIAL
+- O policial consulta seus créditos e saldo.
+- Visualiza período de validade e datas bloqueadas.
+- Seleciona a data e o crédito para solicitar a utilização.
+
+3. VALIDAÇÕES EXISTENTES PRESERVADAS
+- Crédito deve pertencer ao policial autenticado e possuir saldo.
+- Data deve respeitar prazo e bloqueios da concessão.
+- Deve existir escala oficial importada para a data.
+- Policial deve possuir jornada escalada na data.
+- Não permite duas dispensas para o mesmo policial no mesmo dia.
+- Mantém o limite geral de duas dispensas autorizadas por dia.
+- Registra a utilização e atualiza o status da jornada para dispensado.
+- Mantém registro de auditoria.
+
+4. NOVA REGRA — EFETIVO OPERACIONAL MÍNIMO
+- Considera as seções operacionais do 2º, 3º, 4º e 5º PEL.
+- Inclui as duas estruturas do 5º PEL: Motociclista e PETO.
+- Conta matrículas distintas com jornada reconhecida e status escalado.
+- A dispensa é bloqueada se a retirada do policial deixar menos de 7 policiais operacionais no dia.
+- A regra é verificada na disponibilidade e novamente no processamento definitivo.
+
+5. PONTOS PARA HOMOLOGAÇÃO
+- Conferir, após cada importação mensal, se o campo de seção da escala identifica corretamente os pelotões.
+- Conferir a correspondência dos códigos de jornada com a legenda importada.
+- Validar os totais calculados em dias com efetivo próximo do mínimo.
+- Testar concorrência de duas solicitações no mesmo dia em ambiente de homologação.
+- Confirmar se a regra administrativa de duas dispensas por dia deve permanecer em vigor.
+
+6. PRESERVAÇÃO
+A alteração não modifica os fluxos de abono, permuta ou demais solicitações administrativas. A regra de efetivo mínimo é aplicada ao fluxo de utilização de créditos de dispensa.
