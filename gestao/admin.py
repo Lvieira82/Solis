@@ -8,11 +8,11 @@ class PolicialAdmin(admin.ModelAdmin):
 
     @admin.display(description="Nome")
     def nome_completo(self, obj):
-        return obj.user.get_full_name()
+        return obj.user.get_full_name() if obj.user else 'Sem usuário vinculado'
 
     @admin.display(description="E-mail")
     def email_usuario(self, obj):
-        return obj.user.email
+        return obj.user.email if obj.user else '—'
 
 admin.site.register(Solicitacao)
 admin.site.register(Abono)
