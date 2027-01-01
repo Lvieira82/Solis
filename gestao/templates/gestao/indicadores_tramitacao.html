@@ -64,8 +64,8 @@
     <div class="stat"><span>Solicitações no período</span><strong>{{ total }}</strong></div>
     <div class="stat"><span>Em tramitação</span><strong>{{ pendentes }}</strong></div>
     <div class="stat"><span>Finalizadas</span><strong>{{ concluidos }}</strong></div>
-    <div class="stat"><span>Tempo médio total (horas)</span><strong>{% if tempo_medio != None %}{{ tempo_medio|floatformat:1 }}{% else %}—{% endif %}</strong></div>
-    <div class="stat"><span>Maior espera atual (horas)</span><strong>{% if tempo_maximo != None %}{{ tempo_maximo|floatformat:1 }}{% else %}—{% endif %}</strong></div>
+    <div class="stat"><span>Tempo médio total (horas)</span><strong>{{ tempo_medio_formatado }}</strong></div>
+    <div class="stat"><span>Maior espera atual (horas)</span><strong>{{ tempo_maximo_formatado }}</strong></div>
   </div>
 
   <div class="ranking-grid">
