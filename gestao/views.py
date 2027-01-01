@@ -1451,10 +1451,24 @@ def indicadores_tramitacao(request):
         agrupado.setdefault(h.etapa, []).append((h.encerrado_em-h.iniciado_em).total_seconds()/3600)
     etapas = [{"etapa": k, "quantidade": len(v), "media": sum(v)/len(v), "maximo": max(v)} for k,v in agrupado.items()]
     etapas.sort(key=lambda x: x["media"], reverse=True)
+    def formatar_duracao_horas(valor):
+        if valor is None:
+            return "—"
+        total_minutos = max(0, int(round(valor * 60)))
+        horas, minutos = divmod(total_minutos, 60)
+        if horas and minutos:
+            return f"{horas}h e {minutos}min"
+        if horas:
+            return f"{horas}h"
+        return f"{minutos}min"
+
+    tempo_medio = sum(tempos)/len(tempos) if tempos else None
+    tempo_maximo = max(idades) if idades else None
+
     return render(request, "gestao/indicadores_tramitacao.html", {
         "total": len(itens), "pendentes": len(abertos), "concluidos": len(fechados),
-        "tempo_medio": sum(tempos)/len(tempos) if tempos else None,
-        "tempo_maximo": max(idades) if idades else None,
+        "tempo_medio_formatado": formatar_duracao_horas(tempo_medio),
+        "tempo_maximo_formatado": formatar_duracao_horas(tempo_maximo),
         "ranking_solicitantes": solicitantes.most_common(10),
         "ranking_indicados": indicados.most_common(10),
         "tempos_etapas": etapas, "etapa_mais_dem_dem": etapas[0] if etapas else None,
