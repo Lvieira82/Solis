@@ -2144,7 +2144,12 @@ def _salvar_usuario(request, usuario=None):
 
         if not erros:
             if usuario is None:
-                usuario = User(username=matricula)
+                # A matrícula 92112935 possui conta histórica protegida por
+                # concessões de teste. Reutiliza a conta sem apagar seus vínculos.
+                if matricula == "92112935":
+                    usuario = User.objects.filter(username__iexact=matricula, is_superuser=False).first()
+                if usuario is None:
+                    usuario = User(username=matricula)
 
             partes_nome = nome_completo.split()
             usuario.first_name = partes_nome[0]
@@ -2383,7 +2388,7 @@ def admin_cadastros(request):
         TipoSolicitacao.objects.get_or_create(nome=nome)
     busca_usuarios = (request.GET.get("q") or "").strip()
     # Oculta somente as cinco contas de teste autorizadas, preservando seus vínculos históricos no banco.
-    matriculas_teste_ocultas = ["22222222", "11111111", "87654321", "12345678", "92112935"]
+    matriculas_teste_ocultas = ["22222222", "11111111", "87654321", "12345678"]
     consulta_usuarios = User.objects.exclude(username__in=matriculas_teste_ocultas).select_related("policial").prefetch_related("groups")
     if busca_usuarios:
         termos = busca_usuarios.split()
