@@ -2112,10 +2112,10 @@ def reenviar_convite_ativacao(request, pk):
         return HttpResponseForbidden("Ação não permitida.")
 
     User = get_user_model()
-    usuario = get_object_or_404(User, pk=pk, is_active=True)
+    usuario = get_object_or_404(User, pk=pk)
 
-    if usuario.has_usable_password():
-        messages.info(request, "Esta conta já possui senha definida. Utilize a recuperação de senha se necessário.")
+    if not usuario.is_active:
+        messages.error(request, "Este acesso está desativado. Ative a conta antes de reenviar o convite.")
         return redirect("admin_cadastros")
 
     if not usuario.email:
@@ -2128,22 +2128,22 @@ def reenviar_convite_ativacao(request, pk):
         reverse("password_reset_confirm", kwargs={"uidb64": uid, "token": token})
     )
     corpo = (
-        "Seu acesso ao SOLIS – 95ª CIPM está aguardando ativação.\n\n"
+        "Você recebeu uma solicitação para ativar seu acesso ou redefinir sua senha do SOLIS – 95ª CIPM.\n\n"
         f"Seu login é a matrícula: {getattr(getattr(usuario, 'policial', None), 'matricula', usuario.username)}.\n\n"
-        "Para criar sua senha pessoal, acesse o link individual abaixo:\n"
+        "Para definir ou redefinir sua senha pessoal, acesse o link individual abaixo:\n"
         f"{link}\n\n"
         "Por segurança, não compartilhe este link.\n\nSOLIS – 95ª CIPM"
     )
     try:
         enviado = send_mail(
-            "Ative seu acesso ao SOLIS – 95ª CIPM",
+            "Acesso ao SOLIS – ativação ou redefinição de senha",
             corpo,
             None,
             [usuario.email],
             fail_silently=False,
         )
         if enviado == 1:
-            messages.success(request, f"O Django confirmou o envio do convite para {usuario.email}.")
+            messages.success(request, f"O link de ativação ou redefinição de senha foi enviado para {usuario.email}.")
         else:
             messages.error(request, "O servidor de e-mail não confirmou o envio do convite.")
     except Exception:
