@@ -2296,7 +2296,7 @@ def excluir_usuario(request, pk):
 
 @gestao_admin_required
 def excluir_cadastro_policial(request, pk):
-    """Exclui cadastro policial com preservação transacional dos registros de auditoria."""
+    """Remove o acesso do usuário e preserva o cadastro funcional e seus históricos."""
     if request.method != "POST":
         return HttpResponseForbidden("Ação não permitida.")
     User = get_user_model()
@@ -2312,67 +2312,39 @@ def excluir_cadastro_policial(request, pk):
 
     matricula = policial.matricula
     nome = usuario.get_full_name() or usuario.get_username()
-    resumo_exclusao = {
+    resumo = {
         "username": usuario.username, "nome": usuario.get_full_name(),
         "email": usuario.email, "ativo": usuario.is_active,
         "matricula": matricula, "posto_graduacao": policial.posto_graduacao,
         "pelotao": policial.pelotao, "unidade": policial.unidade,
         "unidade_organizacional": str(policial.unidade_organizacional) if policial.unidade_organizacional else None,
+        "preservado_cadastro_policial_id": policial.pk,
+        "creditos_dispensa_preservados": CreditoDispensa.objects.filter(policial=policial).count(),
     }
-    motivo = (request.POST.get("motivo") or "").strip()
-
     try:
         with transaction.atomic():
-            # Remove somente a lotação do cadastro que será excluído; não altera
-            # nem apaga registros históricos associados ao policial.
-            if policial.unidade_organizacional_id:
-                Policial.objects.filter(pk=policial.pk).update(unidade_organizacional=None)
+            # user=SET_NULL preserva Policial e todos os vínculos PROTECT (créditos,
+            # escalas e utilizações), removendo somente a conta de autenticação.
             usuario.delete()
-
             RegistroExclusao.objects.create(
                 tipo_registro="Usuario/Policial",
                 identificador=f"{matricula} - {nome}",
-                resumo=resumo_exclusao,
-                motivo=motivo,
+                resumo=resumo,
+                motivo=(request.POST.get("motivo") or "").strip(),
                 usuario=request.user,
             )
             RegistroAuditoria.objects.create(
                 usuario=request.user,
-                acao="Exclusão de cadastro policial",
+                acao="Exclusão de acesso de policial",
                 objeto=f"{matricula} - {nome}",
-                detalhes="Cadastro excluído por administrador; snapshot preservado em RegistroExclusao.",
+                detalhes="Conta de acesso excluída; cadastro funcional e históricos preservados.",
             )
-    except (ProtectedError, RestrictedError) as exc:
-        objetos = getattr(exc, "protected_objects", None) or getattr(exc, "restricted_objects", None) or []
-        modelos = sorted({
-            obj._meta.verbose_name_plural or obj._meta.verbose_name
-            for obj in objetos
-        })
-        detalhe = ", ".join(modelos) if modelos else "registros históricos vinculados"
-        logger.warning("Exclusão de %s bloqueada por vínculos protegidos/restritos: %s", matricula, detalhe, exc_info=True)
-        messages.error(
-            request,
-            f"Não foi possível excluir {nome} (matrícula {matricula}) porque existem vínculos protegidos "
-            f"com: {detalhe}. Nenhum histórico foi apagado. Utilize Desativar para impedir o acesso."
-        )
-        return redirect("admin_cadastros")
-    except IntegrityError:
-        logger.exception("Integridade do banco impediu a exclusão do cadastro policial %s", matricula)
-        messages.error(
-            request,
-            f"O banco de dados impediu a exclusão de {nome} (matrícula {matricula}) por integridade referencial. "
-            "Nenhum registro foi removido. Consulte o log técnico para identificar o vínculo."
-        )
-        return redirect("admin_cadastros")
     except Exception:
-        logger.exception("Falha inesperada ao excluir cadastro policial %s", matricula)
-        messages.error(
-            request,
-            "Ocorreu uma falha inesperada durante a exclusão. A operação foi revertida e nenhum histórico foi apagado."
-        )
+        logger.exception("Falha ao excluir acesso do policial %s", matricula)
+        messages.error(request, "Não foi possível excluir o acesso. A operação foi revertida; os registros foram preservados.")
         return redirect("admin_cadastros")
 
-    messages.success(request, f"Cadastro policial {matricula} excluído.")
+    messages.success(request, f"Acesso de {nome} (matrícula {matricula}) excluído. Cadastro funcional e históricos preservados.")
     return redirect("admin_cadastros")
 
 
