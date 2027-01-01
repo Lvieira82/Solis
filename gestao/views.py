@@ -9,9 +9,9 @@ from django.contrib import messages
 from django.contrib.auth.hashers import make_password, check_password
 from django.contrib.auth.password_validation import validate_password
 from django.core.exceptions import ValidationError
-from django.db import transaction, models
+from django.db import transaction, models, IntegrityError
 from django.db.models import Q
-from django.db.models.deletion import ProtectedError
+from django.db.models.deletion import ProtectedError, RestrictedError
 from django.contrib.auth import authenticate, login, logout, get_user_model
 from django.contrib.auth.tokens import default_token_generator
 from django.utils.encoding import force_bytes
@@ -2296,7 +2296,7 @@ def excluir_usuario(request, pk):
 
 @gestao_admin_required
 def excluir_cadastro_policial(request, pk):
-    """Exclui cadastro sem apagar históricos protegidos."""
+    """Exclui cadastro policial com preservação transacional dos registros de auditoria."""
     if request.method != "POST":
         return HttpResponseForbidden("Ação não permitida.")
     User = get_user_model()
@@ -2310,55 +2310,68 @@ def excluir_cadastro_policial(request, pk):
         messages.error(request, "Este usuário não possui cadastro policial vinculado.")
         return redirect("admin_cadastros")
 
+    matricula = policial.matricula
+    nome = usuario.get_full_name() or usuario.get_username()
     resumo_exclusao = {
         "username": usuario.username, "nome": usuario.get_full_name(),
         "email": usuario.email, "ativo": usuario.is_active,
-        "matricula": policial.matricula,
-        "posto_graduacao": policial.posto_graduacao,
-        "pelotao": policial.pelotao,
-        "unidade": policial.unidade,
+        "matricula": matricula, "posto_graduacao": policial.posto_graduacao,
+        "pelotao": policial.pelotao, "unidade": policial.unidade,
         "unidade_organizacional": str(policial.unidade_organizacional) if policial.unidade_organizacional else None,
     }
-    matricula = policial.matricula
-    nome = usuario.get_full_name() or usuario.get_username()
+    motivo = (request.POST.get("motivo") or "").strip()
 
     try:
         with transaction.atomic():
-            # A lotação do cadastro Policial usa PROTECT. Como o próprio cadastro
-            # será removido, essa referência não deve impedir a exclusão do usuário.
+            # Remove somente a lotação do cadastro que será excluído; não altera
+            # nem apaga registros históricos associados ao policial.
             if policial.unidade_organizacional_id:
-                policial.unidade_organizacional = None
-                policial.save(update_fields=["unidade_organizacional"])
+                Policial.objects.filter(pk=policial.pk).update(unidade_organizacional=None)
             usuario.delete()
-    except ProtectedError as exc:
+
+            RegistroExclusao.objects.create(
+                tipo_registro="Usuario/Policial",
+                identificador=f"{matricula} - {nome}",
+                resumo=resumo_exclusao,
+                motivo=motivo,
+                usuario=request.user,
+            )
+            RegistroAuditoria.objects.create(
+                usuario=request.user,
+                acao="Exclusão de cadastro policial",
+                objeto=f"{matricula} - {nome}",
+                detalhes="Cadastro excluído por administrador; snapshot preservado em RegistroExclusao.",
+            )
+    except (ProtectedError, RestrictedError) as exc:
+        objetos = getattr(exc, "protected_objects", None) or getattr(exc, "restricted_objects", None) or []
         modelos = sorted({
             obj._meta.verbose_name_plural or obj._meta.verbose_name
-            for obj in exc.protected_objects
+            for obj in objetos
         })
         detalhe = ", ".join(modelos) if modelos else "registros históricos vinculados"
-        logger.warning(
-            "Exclusão do cadastro policial %s bloqueada por relações protegidas: %s",
-            matricula, detalhe,
-        )
+        logger.warning("Exclusão de %s bloqueada por vínculos protegidos/restritos: %s", matricula, detalhe, exc_info=True)
         messages.error(
             request,
-            f"Não foi possível excluir {nome} (matrícula {matricula}). "
-            f"A exclusão é impedida por vínculos protegidos com: {detalhe}. "
-            "Esses registros foram preservados. Para impedir o acesso, utilize Desativar."
+            f"Não foi possível excluir {nome} (matrícula {matricula}) porque existem vínculos protegidos "
+            f"com: {detalhe}. Nenhum histórico foi apagado. Utilize Desativar para impedir o acesso."
+        )
+        return redirect("admin_cadastros")
+    except IntegrityError:
+        logger.exception("Integridade do banco impediu a exclusão do cadastro policial %s", matricula)
+        messages.error(
+            request,
+            f"O banco de dados impediu a exclusão de {nome} (matrícula {matricula}) por integridade referencial. "
+            "Nenhum registro foi removido. Consulte o log técnico para identificar o vínculo."
+        )
+        return redirect("admin_cadastros")
+    except Exception:
+        logger.exception("Falha inesperada ao excluir cadastro policial %s", matricula)
+        messages.error(
+            request,
+            "Ocorreu uma falha inesperada durante a exclusão. A operação foi revertida e nenhum histórico foi apagado."
         )
         return redirect("admin_cadastros")
 
-    RegistroExclusao.objects.create(
-        tipo_registro="Usuario/Policial", identificador=f"{matricula} - {nome}",
-        resumo=resumo_exclusao, motivo=(request.POST.get("motivo") or "").strip(),
-        usuario=request.user,
-    )
-    RegistroAuditoria.objects.create(
-        usuario=request.user,
-        acao="Exclusão de cadastro policial",
-        objeto=f"{matricula} - {nome}",
-        detalhes="Cadastro excluído por administrador; snapshot preservado em RegistroExclusao.",
-    )
     messages.success(request, f"Cadastro policial {matricula} excluído.")
     return redirect("admin_cadastros")
 
