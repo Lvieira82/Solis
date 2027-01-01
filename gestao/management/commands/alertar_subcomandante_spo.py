@@ -4,6 +4,7 @@ from django.core.management.base import BaseCommand
 from django.core.mail import send_mail
 from django.utils import timezone
 from django.contrib.auth import get_user_model
+from django.db.models import Q
 
 from gestao.models import Abono, Solicitacao, RegistroAuditoria
 
@@ -27,8 +28,15 @@ class Command(BaseCommand):
         enviados = 0
 
         solicitacoes = Solicitacao.objects.filter(
+            Q(
+                tipo__icontains="permuta",
+                tramitacao__status_aceite="aceita",
+                tramitacao__aceite_em__lte=limite,
+            ) | Q(
+                tipo__istartswith="Dispensa por apreensão",
+                data_criacao__lte=limite,
+            ),
             etapa="spo", alerta_subcomandante_enviado_em__isnull=True,
-            tramitacao__status_aceite="aceita", tramitacao__aceite_em__lte=limite,
         ).select_related("solicitante").distinct()
 
         for obj in solicitacoes.iterator():
