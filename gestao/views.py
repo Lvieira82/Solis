@@ -2375,7 +2375,9 @@ def admin_cadastros(request):
     for nome in iniciais:
         TipoSolicitacao.objects.get_or_create(nome=nome)
     busca_usuarios = (request.GET.get("q") or "").strip()
-    consulta_usuarios = User.objects.select_related("policial").prefetch_related("groups")
+    # Oculta somente as cinco contas de teste autorizadas, preservando seus vínculos históricos no banco.
+    matriculas_teste_ocultas = ["22222222", "11111111", "87654321", "12345678", "92112935"]
+    consulta_usuarios = User.objects.exclude(username__in=matriculas_teste_ocultas).select_related("policial").prefetch_related("groups")
     if busca_usuarios:
         termos = busca_usuarios.split()
         filtro = (
