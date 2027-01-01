@@ -983,7 +983,7 @@ def pdf_abono(request, pk):
                 return correspondencia.group(1) if correspondencia else "Não informado"
             story.extend([
                 Paragraph(f"<b>{safe(assinatura_decisao.usuario.get_full_name() or assinatura_decisao.usuario.get_username())}</b>", styles["AbonoCorpo"]),
-                Paragraph(f"Função: {safe(_campo_assinatura('função'))}<br/>Posto/graduação: {safe(_campo_assinatura('posto/graduação'))}<br/>Assinado em: {timezone.localtime(assinatura_decisao.data_hora).strftime('%d/%m/%Y às %H:%M:%S')}<br/>Registro de integridade (SHA-256): {safe(_campo_assinatura('assinatura_sha256'))}", styles["AbonoPequeno"]),
+                Paragraph(f"Função: {safe(_campo_assinatura('função'))}<br/>Posto/graduação: {safe(_campo_assinatura('posto/graduação'))}<br/>Assinado em: {timezone.localtime(assinatura_decisao.data_hora).strftime('%d/%m/%Y às %H:%M:%S')}<br/>Hash do documento (SHA-256): {safe(_campo_assinatura('documento_sha256'))}<br/>Hash da assinatura (SHA-256): {safe(_campo_assinatura('assinatura_sha256'))}", styles["AbonoPequeno"]),
                 Spacer(1, 8),
             ])
         if not assinaturas_decisao:
