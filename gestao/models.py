@@ -30,7 +30,8 @@ class Policial(models.Model):
     foto = models.FileField(upload_to="policiais/perfil/", blank=True, null=True)
     unidade_organizacional = models.ForeignKey("UnidadeOrganizacional", null=True, blank=True, on_delete=models.PROTECT, related_name="policiais")
     def __str__(self):
-        return f"{self.user.get_full_name()} ({self.matricula})"
+        nome = self.user.get_full_name() if self.user else "Sem usuário vinculado"
+        return f"{nome} ({self.matricula})"
 
 class Solicitacao(models.Model):
     protocolo = models.CharField(max_length=40, unique=True, editable=False)
