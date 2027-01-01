@@ -16,7 +16,6 @@ class Migration(migrations.Migration):
                 blank=True,
                 null=True,
                 on_delete=models.SET_NULL,
-                related_name="cadastro_policial_historico",
                 to=settings.AUTH_USER_MODEL,
             ),
         ),
