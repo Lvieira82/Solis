@@ -1,21 +1,89 @@
 {% extends 'gestao/base.html' %}
 {% block title %}Indicadores de tramitação | SOLIS{% endblock %}
 {% block content %}
-<div class="welcome"><div><div class="eyebrow">95ª CIPM · GESTÃO</div><h1>Indicadores de tramitação</h1><p class="muted">Acompanhamento de volume, participantes e tempo de resposta.</p></div></div>
-<section class="panel"><form method="get" style="display:flex;gap:12px;align-items:end;flex-wrap:wrap">
-<label>Data inicial <input type="date" name="inicio" value="{{ inicio }}"></label>
-<label>Data final <input type="date" name="fim" value="{{ fim }}"></label>
-<button class="btn primary" type="submit">Aplicar período</button>
-<a class="btn" href="{% url 'indicadores_tramitacao' %}">Limpar</a>
-</form></section>
-<div class="stats"><div class="stat"><span>Solicitações no período</span><strong>{{ total }}</strong></div><div class="stat"><span>Em tramitação</span><strong>{{ pendentes }}</strong></div><div class="stat"><span>Finalizadas</span><strong>{{ concluidos }}</strong></div></div>
-<div class="stats"><div class="stat"><span>Tempo médio total (horas)</span><strong>{% if tempo_medio != None %}{{ tempo_medio|floatformat:1 }}{% else %}—{% endif %}</strong></div><div class="stat"><span>Maior espera atual (horas)</span><strong>{% if tempo_maximo != None %}{{ tempo_maximo|floatformat:1 }}{% else %}—{% endif %}</strong></div></div>
-<section class="panel"><h2>Tempo por etapa</h2>
-{% if tempos_etapas %}<p><b>Mais demorada:</b> {{ etapa_mais_dem_dem.etapa }} ({{ etapa_mais_dem_dem.media|floatformat:1 }} h de média).</p><p><b>Mais rápida:</b> {{ etapa_mais_rapida.etapa }} ({{ etapa_mais_rapida.media|floatformat:1 }} h de média).</p>
-<div class="table-wrap"><table><thead><tr><th>Etapa</th><th>Registros com duração</th><th>Média (h)</th><th>Maior duração (h)</th></tr></thead><tbody>{% for e in tempos_etapas %}<tr><td>{{ e.etapa }}</td><td>{{ e.quantidade }}</td><td>{{ e.media|floatformat:1 }}</td><td>{{ e.maximo|floatformat:1 }}</td></tr>{% endfor %}</tbody></table></div>
-{% else %}<p class="muted">Ainda não há registros de início e encerramento suficientes para calcular a duração das etapas. Os tempos por etapa só serão confiáveis quando cada entrada e saída for registrada.</p>{% endif %}
-<p class="muted">Registros de etapa disponíveis para cálculo: {{ cobertura_etapas }}.</p></section>
-<div class="panel"><h2>Policiais que mais solicitam</h2><div class="table-wrap"><table><thead><tr><th>Policial</th><th>Quantidade</th></tr></thead><tbody>{% for chave, qtd in ranking_solicitantes %}<tr><td>{{ chave.1 }}</td><td>{{ qtd }}</td></tr>{% empty %}<tr><td colspan="2">Sem dados no período.</td></tr>{% endfor %}</tbody></table></div></div>
-<div class="panel"><h2>Policiais mais solicitados</h2><div class="table-wrap"><table><thead><tr><th>Policial indicado</th><th>Convites/solicitações</th></tr></thead><tbody>{% for chave, qtd in ranking_indicados %}<tr><td>{{ chave.1 }}</td><td>{{ qtd }}</td></tr>{% empty %}<tr><td colspan="2">Sem dados no período.</td></tr>{% endfor %}</tbody></table></div></div>
-<p class="muted">Nota metodológica: o tempo médio total considera processos finalizados que possuem data de encerramento registrada no histórico. Processos antigos sem esse registro não são estimados artificialmente.</p>
+<style>
+.indicadores-page{max-width:1120px;margin:0 auto}
+.indicadores-page .welcome{margin-bottom:22px}
+.indicadores-page .welcome h1{font-size:clamp(25px,3vw,32px);margin:5px 0 7px}
+.indicadores-page .filter-panel{padding:20px 24px;margin-bottom:20px;background:linear-gradient(135deg,#fff 0%,#fbfaf8 100%)}
+.indicadores-page .filter-title{font-size:14px;font-weight:800;color:#44332e;margin-bottom:14px}
+.indicadores-page .filter-form{display:flex;align-items:end;gap:14px;flex-wrap:wrap}
+.indicadores-page .filter-form label{margin:0;min-width:190px;flex:1;color:#514942}
+.indicadores-page .filter-form input{display:block;width:100%;margin-top:7px;padding:11px 12px;border:1px solid #ded8d1;border-radius:8px;background:#fff;color:#292522;font:inherit}
+.indicadores-page .filter-actions{display:flex;gap:9px;align-items:center}
+.indicadores-page .filter-actions .btn{min-height:42px}
+.indicadores-page .stats{grid-template-columns:repeat(5,minmax(0,1fr));gap:13px;margin-bottom:22px}
+.indicadores-page .stat{position:relative;min-height:112px;padding:18px 17px;overflow:hidden}
+.indicadores-page .stat:before{content:"";position:absolute;left:0;top:0;bottom:0;width:4px;background:#8f7c6e}
+.indicadores-page .stat span{font-size:12px;line-height:1.4;min-height:34px}
+.indicadores-page .stat strong{font-size:30px;line-height:1.15;margin-top:9px}
+.indicadores-page .stat:nth-child(2):before{background:#b58b43}
+.indicadores-page .stat:nth-child(3):before{background:#477b5a}
+.indicadores-page .stat:nth-child(4):before{background:#7b8b9b}
+.indicadores-page .stat:nth-child(5):before{background:#a65f4d}
+.indicadores-page .ranking-grid{display:grid;grid-template-columns:1fr 1fr;gap:18px}
+.indicadores-page .ranking-panel{padding:22px;margin-bottom:18px}
+.indicadores-page .panel-heading{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:16px}
+.indicadores-page .panel-heading h2{font-size:17px}
+.indicadores-page .panel-heading span{font-size:11px;color:#81776e;background:#f4f1ed;padding:5px 9px;border-radius:20px}
+.indicadores-page .table-wrap{border-radius:9px}
+.indicadores-page table{min-width:0}
+.indicadores-page th,.indicadores-page td{padding:12px 14px}
+.indicadores-page tbody tr:last-child td{border-bottom:0}
+.indicadores-page .empty-row{text-align:center;color:#81776e;padding:22px}
+@media(max-width:980px){.indicadores-page .stats{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(max-width:650px){.indicadores-page .stats{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.indicadores-page .stat{min-height:100px;padding:15px}.indicadores-page .stat strong{font-size:26px}.indicadores-page .ranking-grid{grid-template-columns:1fr}.indicadores-page .filter-form{display:grid;grid-template-columns:1fr 1fr}.indicadores-page .filter-form label{min-width:0}.indicadores-page .filter-actions{grid-column:1/-1}.indicadores-page .filter-actions .btn{flex:1}.indicadores-page .ranking-panel{padding:16px}}
+@media(max-width:390px){.indicadores-page .filter-form{grid-template-columns:1fr}.indicadores-page .filter-actions{grid-column:auto}}
+</style>
+<div class="indicadores-page">
+  <div class="welcome">
+    <div>
+      <div class="eyebrow">95ª CIPM · GESTÃO</div>
+      <h1>Indicadores de tramitação</h1>
+      <p class="muted">Acompanhamento de volume, participantes e tempo de resposta.</p>
+    </div>
+  </div>
+
+  <section class="panel filter-panel">
+    <div class="filter-title">Período de análise</div>
+    <form method="get" class="filter-form">
+      <label>Data inicial
+        <input type="date" name="inicio" value="{{ inicio }}">
+      </label>
+      <label>Data final
+        <input type="date" name="fim" value="{{ fim }}">
+      </label>
+      <div class="filter-actions">
+        <button class="btn primary" type="submit">Aplicar período</button>
+        <a class="btn secondary" href="{% url 'indicadores_tramitacao' %}">Limpar</a>
+      </div>
+    </form>
+  </section>
+
+  <div class="stats">
+    <div class="stat"><span>Solicitações no período</span><strong>{{ total }}</strong></div>
+    <div class="stat"><span>Em tramitação</span><strong>{{ pendentes }}</strong></div>
+    <div class="stat"><span>Finalizadas</span><strong>{{ concluidos }}</strong></div>
+    <div class="stat"><span>Tempo médio total (horas)</span><strong>{% if tempo_medio != None %}{{ tempo_medio|floatformat:1 }}{% else %}—{% endif %}</strong></div>
+    <div class="stat"><span>Maior espera atual (horas)</span><strong>{% if tempo_maximo != None %}{{ tempo_maximo|floatformat:1 }}{% else %}—{% endif %}</strong></div>
+  </div>
+
+  <div class="ranking-grid">
+    <section class="panel ranking-panel">
+      <div class="panel-heading"><h2>Policiais que mais solicitam</h2><span>Por quantidade</span></div>
+      <div class="table-wrap"><table>
+        <thead><tr><th>Policial</th><th>Quantidade</th></tr></thead>
+        <tbody>{% for chave, qtd in ranking_solicitantes %}<tr><td>{{ chave.1 }}</td><td><strong>{{ qtd }}</strong></td></tr>{% empty %}<tr><td colspan="2" class="empty-row">Sem dados no período.</td></tr>{% endfor %}</tbody>
+      </table></div>
+    </section>
+    <section class="panel ranking-panel">
+      <div class="panel-heading"><h2>Policiais mais solicitados</h2><span>Por quantidade</span></div>
+      <div class="table-wrap"><table>
+        <thead><tr><th>Policial indicado</th><th>Convites/solicitações</th></tr></thead>
+        <tbody>{% for chave, qtd in ranking_indicados %}<tr><td>{{ chave.1 }}</td><td><strong>{{ qtd }}</strong></td></tr>{% empty %}<tr><td colspan="2" class="empty-row">Sem dados no período.</td></tr>{% endfor %}</tbody>
+      </table></div>
+    </section>
+  </div>
+  <p class="muted" style="font-size:11px;margin:2px 0 20px">O tempo médio total considera processos finalizados com data de encerramento registrada no histórico.</p>
+</div>
 {% endblock %}
