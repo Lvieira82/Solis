@@ -295,9 +295,7 @@ def _usuario_responsavel_spo(usuario):
     grupos = {nome.strip().casefold() for nome in usuario.groups.values_list("name", flat=True)}
     if usuario.is_superuser or usuario.is_staff or "administrador" in grupos:
         return True
-    if not ({"chefe de seção", "chefe de secao"} & grupos):
-        return False
-
+    chefe_de_secao = bool({"chefe de seção", "chefe de secao"} & grupos)
     policial = Policial.objects.select_related("unidade_organizacional").filter(user=usuario).first()
     unidade = policial.unidade_organizacional if policial else None
     if not unidade:
@@ -307,7 +305,8 @@ def _usuario_responsavel_spo(usuario):
 
     sigla = (unidade.sigla or "").strip().casefold().replace(" ", "")
     nome = (unidade.nome or "").strip().casefold()
-    return sigla == "spo" or "spo" in nome
+    eh_spo = sigla == "spo" or "spo" in nome
+    return eh_spo and (chefe_de_secao or unidade.responsavel_id == usuario.pk)
 
 
 def _grupos_etapa(etapa):
@@ -823,7 +822,7 @@ def detalhe_abono(request, pk):
         else _usuario_pode_analisar_unidade(request.user, unidade)
     ))
     pode_ver_comandante = "Comandante" in grupos and obj.etapa in ("aguardando_aceite", "spo", "subcomandante", "comandante")
-    if not (pode or pode_ver_comandante or request.user.is_staff or obj.solicitante_id == request.user.pk):
+    if not (pode or pode_ver_comandante or request.user.is_staff or obj.solicitante_id == request.user.pk or _usuario_responsavel_spo(request.user)):
         return HttpResponseForbidden("Acesso não autorizado.")
     return render(request, "gestao/detalhe_abono.html", {
         "obj": obj,
