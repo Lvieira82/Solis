@@ -817,6 +817,7 @@ def detalhe_abono(request, pk):
     grupos = set(request.user.groups.values_list("name", flat=True))
     substitui_spo = (
         obj.etapa == "spo" and "Subcomandante" in grupos
+        and bool(obj.alerta_subcomandante_enviado_em)
         and _prazo_spo_expirado(obj.aceito_em)
     )
     pode = ("Comandante" in grupos and obj.etapa in ("spo", "subcomandante", "comandante") and bool(obj.aceito_em)) or substitui_spo or (obj.etapa in etapas_grupos and (
@@ -1216,6 +1217,7 @@ def decidir_solicitacao(request, pk):
                 and "Subcomandante" in grupos
                 and tramitacao_atual is not None
                 and tramitacao_atual.status_aceite == "aceita"
+                and bool(obj.alerta_subcomandante_enviado_em)
                 and _prazo_spo_expirado(tramitacao_atual.aceite_em)
             )
             autorizado = decisor_comandante or substitui_spo or (
@@ -1862,6 +1864,7 @@ def detalhe_solicitacao(request, pk):
     substitui_spo = (
         obj.etapa == "spo" and "Subcomandante" in grupos
         and tramitacao is not None and tramitacao.status_aceite == "aceita"
+        and bool(obj.alerta_subcomandante_enviado_em)
         and _prazo_spo_expirado(tramitacao.aceite_em)
     )
     pode_analisar = ("Comandante" in grupos and obj.etapa in ("spo", "subcomandante", "comandante") and aceite_ok) or substitui_spo or (obj.etapa in etapa_grupos and (
