@@ -3469,5 +3469,5 @@ def escala_digital(request, importacao_id=None):
     dias=imp.dias.prefetch_related("integrantes").order_by("data")
     dia_selecionado=request.GET.get("dia")
     dia_obj=dias.filter(data=dia_selecionado).first() if dia_selecionado else dias.first()
-    itens=dia_obj.integrantes.all().order_by("secao","grupo","numero_ordem","nome_importado") if dia_obj else []
+    itens=dia_obj.integrantes.filter(status="escalado").exclude(nome_importado="").order_by("nome_importado").distinct() if dia_obj else []
     return render(request,"gestao/escala_digital.html",{"importacoes":importacoes,"imp":imp,"dias":dias,"dia_obj":dia_obj,"itens":itens})
