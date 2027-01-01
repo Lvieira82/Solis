@@ -240,18 +240,24 @@ def perfil(request):
                 from django.contrib.auth import update_session_auth_hash
                 update_session_auth_hash(request, request.user)
             if foto:
-                anterior = perfil_usuario.foto
-                perfil_usuario.foto = foto
+                # Salva primeiro o novo arquivo; só remove o anterior depois
+                # que o armazenamento confirmou a gravação.
+                anterior = perfil_usuario.foto.name if perfil_usuario.foto else ""
+                perfil_usuario.foto.save(foto.name, foto, save=False)
                 perfil_usuario.save(update_fields=["foto"])
-                if anterior:
-                    anterior.delete(save=False)
                 if policial:
-                    policial.foto = perfil_usuario.foto
+                    policial.foto = perfil_usuario.foto.name
                     policial.save(update_fields=["foto"])
+                if anterior and anterior != perfil_usuario.foto.name:
+                    try:
+                        perfil_usuario.foto.storage.delete(anterior)
+                    except Exception:
+                        logger.exception("Não foi possível remover a foto antiga do perfil do usuário %s", request.user.pk)
             RegistroAuditoria.objects.create(usuario=request.user, acao="Atualização do próprio perfil", objeto=request.user.username, detalhes="E-mail, senha e/ou foto atualizados pelo próprio usuário.")
             messages.success(request, "Perfil atualizado com sucesso.")
             return redirect("perfil")
-    return render(request, "gestao/perfil.html", {"policial": policial, "perfil_usuario": perfil_usuario})
+    foto_perfil = perfil_usuario.foto if perfil_usuario.foto else (policial.foto if policial and policial.foto else None)
+    return render(request, "gestao/perfil.html", {"policial": policial, "perfil_usuario": perfil_usuario, "foto_perfil": foto_perfil})
 
 def _unidade_do_solicitante(usuario):
     policial = Policial.objects.select_related("unidade_organizacional").filter(user=usuario).first()
