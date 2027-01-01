@@ -1166,6 +1166,7 @@ def decidir_abono(request, pk):
                 Abono.objects.select_related("solicitante").get(pk=abono_id), "abono",
             ))
     messages.success(
+        request,
         "Abono encaminhado ao Comandante após manifestação da SPO." if decisao == "autorizar" and etapa == "spo"
         else "Abono assumido pelo Subcomandante em substituição à SPO e encaminhado ao Comandante." if decisao == "autorizar" and substitui_spo
         else "Abono deferido pelo Comandante." if decisao == "autorizar"
