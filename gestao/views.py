@@ -1174,18 +1174,25 @@ def decidir_solicitacao(request, pk):
             if etapa not in ("spo", "subcomandante", "comandante"):
                 messages.error(request, "Processo encerrado. Nenhuma nova tramitação ou decisão é permitida.")
                 return redirect("detalhe_solicitacao", pk=pk)
-            autorizado = decisor_comandante or (
+            tramitacao_atual = TramitacaoSolicitacao.objects.filter(solicitacao=obj).first()
+            substitui_spo = (
+                etapa == "spo"
+                and "Subcomandante" in grupos
+                and tramitacao_atual is not None
+                and tramitacao_atual.status_aceite == "aceita"
+                and _prazo_spo_expirado(tramitacao_atual.aceite_em)
+            )
+            autorizado = decisor_comandante or substitui_spo or (
                 _usuario_pode_analisar_unidade(request.user, obj.unidade_origem)
                 if etapa == "spo" else bool(grupos.intersection(_grupos_etapa(etapa)))
             )
-            tramitacao_atual = TramitacaoSolicitacao.objects.filter(solicitacao=obj).first()
             if decisor_comandante and tramitacao_atual and tramitacao_atual.exige_aceite and tramitacao_atual.status_aceite != "aceita":
                 return HttpResponseForbidden("A decisão do Comandante ficará disponível após o aceite do policial indicado.")
             if not autorizado:
                 return HttpResponseForbidden("Você não pode analisar esta etapa.")
 
             tipo_normalizado = (obj.tipo or "").strip().casefold()
-            encerra_na_spo = tipo_normalizado.startswith("dispensa por apreensão") or tipo_normalizado in {"permuta de serviço", "permuta de serviço extra"}
+            encerra_na_spo = tipo_normalizado.startswith("dispensa por apreensão")
 
             if decisao == "autorizar" and (tipo_normalizado == "folga" or tipo_normalizado.startswith("dispensa por apreensão")):
                 dia_beneficio = obj.data_servico_solicitante
@@ -1206,9 +1213,15 @@ def decidir_solicitacao(request, pk):
             if decisor_comandante:
                 obj.decisao_comandante = ("DEFERIDO: " if decisao == "autorizar" else "INDEFERIDO: ") + parecer
                 proxima = "concluida"
+            elif substitui_spo:
+                obj.parecer_subcomandante = (
+                    "SUBSTITUIÇÃO DA SPO APÓS 48 HORAS: " +
+                    ("DEFERIDO: " if decisao == "autorizar" else "INDEFERIDO: ") + parecer
+                )
+                proxima = "comandante"
             elif etapa == "spo":
                 obj.parecer_spo = ("DEFERIDO: " if decisao == "autorizar" else "INDEFERIDO: ") + parecer
-                proxima = "concluida" if encerra_na_spo else "subcomandante"
+                proxima = "concluida" if encerra_na_spo else "comandante"
             elif etapa == "subcomandante":
                 obj.parecer_subcomandante = parecer
                 proxima = "comandante"
@@ -1223,6 +1236,8 @@ def decidir_solicitacao(request, pk):
             campos = ["etapa"]
             if decisor_comandante or etapa == "comandante":
                 campos.append("decisao_comandante")
+            elif substitui_spo:
+                campos.append("parecer_subcomandante")
             elif etapa == "spo":
                 campos.append("parecer_spo")
             elif etapa == "subcomandante":
@@ -1239,6 +1254,7 @@ def decidir_solicitacao(request, pk):
             posto_assinante = policial_assinante.posto_graduacao if policial_assinante else ""
             papel_assinante = (
                 "Comandante" if decisor_comandante or etapa == "comandante"
+                else "Subcomandante em substituição à SPO (após 48 horas)" if substitui_spo
                 else "Subcomandante" if etapa == "subcomandante"
                 else "Chefe da SPO"
             )
