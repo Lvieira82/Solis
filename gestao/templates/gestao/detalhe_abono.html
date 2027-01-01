@@ -15,6 +15,7 @@
 <b>Dados do serviço / motivo</b><span>{{ obj.dados_servico|linebreaksbr }}</span>
 <b>Etapa</b><span>{{ obj.etapa }}</span>
 </div>
+{% if obj.aceito_em and obj.etapa == "spo" %}<p class="muted">Prazo de manifestação da SPO: 48 horas após o aceite. {% if prazo_spo_expirado %}Prazo encerrado: o Subcomandante pode assumir formalmente a análise.{% else %}A substituição pelo Subcomandante ainda não está disponível.{% endif %}</p>{% elif obj.parecer_subcomandante and "SUBSTITUIÇÃO DA SPO" in obj.parecer_subcomandante %}<p class="status">Manifestação registrada pelo Subcomandante em substituição à SPO, após 48 horas sem manifestação.</p>{% endif %}
 {% if obj.parecer_chefe %}<h3>Parecer do chefe</h3><p>{{ obj.parecer_chefe }}</p>{% endif %}
 {% if obj.parecer_subcomandante %}<h3>Parecer do Subcomandante</h3><p>{{ obj.parecer_subcomandante }}</p>{% endif %}
 {% if obj.decisao_comandante %}<h3>Decisão do Comandante</h3><p>{{ obj.decisao_comandante }}</p>{% endif %}
