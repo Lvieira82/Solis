@@ -318,6 +318,48 @@ def _grupos_etapa(etapa):
     }.get(etapa, set())
 
 
+def _prazo_spo_expirado(data_aceite):
+    return bool(data_aceite and timezone.now() >= data_aceite + timedelta(hours=48))
+
+
+def _emails_chefia_spo():
+    """Obtém somente os e-mails dos responsáveis ativos pela unidade SPO."""
+    User = get_user_model()
+    unidade_spo = UnidadeOrganizacional.objects.filter(ativa=True).filter(
+        Q(sigla__iexact="spo") | Q(nome__icontains="spo")
+    ).first()
+    if not unidade_spo:
+        logger.error("Não foi localizada uma UnidadeOrganizacional ativa da SPO.")
+        return []
+    usuarios = User.objects.filter(is_active=True).filter(
+        Q(pk=unidade_spo.responsavel_id) |
+        Q(policial__unidade_organizacional=unidade_spo)
+    ).distinct()
+    return sorted({u.email.strip() for u in usuarios if u.email and u.email.strip()})
+
+
+def _notificar_chefia_spo_apos_aceite(tipo, protocolo, link):
+    emails = _emails_chefia_spo()
+    if not emails:
+        logger.error("Aceite %s registrado, mas não há e-mail de responsável ativo da SPO.", protocolo)
+        return
+    assunto = f"Análise necessária no SOLIS: {tipo} – {protocolo}"
+    corpo = (
+        "Prezado Chefe da SPO,\n\n"
+        f"Há um(a) {tipo} no SOLIS para sua análise.\n\n"
+        f"Protocolo: {protocolo}\n\n"
+        "Acesse o processo pelo link abaixo. O sistema solicitará sua matrícula e senha pessoal.\n\n"
+        f"{link}\n\n"
+        "Atenciosamente,\nSOLIS – 95ª CIPM"
+    )
+    try:
+        enviados = send_mail(assunto, corpo, None, emails, fail_silently=False)
+        if enviados != len(emails):
+            logger.error("Alerta SPO do protocolo %s enviado para %s de %s destinatários.", protocolo, enviados, len(emails))
+    except Exception:
+        logger.exception("Falha ao enviar alerta de aceite à SPO para o protocolo %s.", protocolo)
+
+
 @login_required
 @login_required
 def nova_carga_fixa(request):
@@ -1729,6 +1771,11 @@ def aceitar_abono(request, token):
                     abono=abono, etapa="spo", unidade=abono.unidade_origem,
                     resultado="encaminhado_apos_aceite",
                 )
+                protocolo_alerta = str(abono.protocolo)
+                link_alerta = request.build_absolute_uri(reverse("detalhe_abono", args=[abono.pk]))
+                transaction.on_commit(lambda: _notificar_chefia_spo_apos_aceite(
+                    "abono", protocolo_alerta, link_alerta
+                ))
             RegistroAuditoria.objects.create(acao="Aceite de abono", objeto=f"Abono {obj.protocolo}", detalhes=f"Aceite registrado para {email}")
             return render(request, "gestao/aceite_concluido.html", {"abono": obj})
     return render(request, "gestao/aceite_abono.html", {"abono": obj})
@@ -2582,6 +2629,11 @@ def aceitar_permutas(request, pk):
                 usuario=request.user, acao="Aceite e assinatura eletrônica da permuta",
                 objeto=obj.protocolo, detalhes=f"Código validado; hash {registro_hash}"
             )
+            protocolo_alerta = str(obj.protocolo)
+            link_alerta = request.build_absolute_uri(reverse("detalhe_solicitacao", args=[obj.pk]))
+            transaction.on_commit(lambda: _notificar_chefia_spo_apos_aceite(
+                "permuta de serviço extra", protocolo_alerta, link_alerta
+            ))
 
         request.session.pop("solis_aceite_permuta_pendente", None)
         messages.success(request, "Aceite confirmado. Assinatura digital registrada com hash.")
