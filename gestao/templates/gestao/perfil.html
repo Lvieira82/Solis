@@ -47,7 +47,9 @@ document.getElementById("id_foto")?.addEventListener("change", function () {
   }
   const arquivo = this.files[0];
   nome.textContent = arquivo.name;
-  if (!["image/jpeg", "image/png", "image/webp"].includes(arquivo.type)) {
+  const extensaoValida = /\.(jpe?g|png|webp)$/i.test(arquivo.name);
+  const mimeValido = !arquivo.type || ["image/jpeg", "image/png", "image/webp"].includes(arquivo.type);
+  if (!extensaoValida || !mimeValido) {
     nome.textContent = "Formato inválido. Escolha JPG, PNG ou WEBP.";
     this.value = "";
     return;
