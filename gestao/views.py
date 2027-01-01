@@ -333,7 +333,10 @@ def _emails_chefia_spo():
         return []
     usuarios = User.objects.filter(is_active=True).filter(
         Q(pk=unidade_spo.responsavel_id) |
-        Q(policial__unidade_organizacional=unidade_spo)
+        Q(
+            policial__unidade_organizacional=unidade_spo,
+            groups__name__in=["Chefe de seção", "Chefe de secao"],
+        )
     ).distinct()
     return sorted({u.email.strip() for u in usuarios if u.email and u.email.strip()})
 
@@ -822,7 +825,12 @@ def detalhe_abono(request, pk):
     pode_ver_comandante = "Comandante" in grupos and obj.etapa in ("aguardando_aceite", "spo", "subcomandante", "comandante")
     if not (pode or pode_ver_comandante or request.user.is_staff or obj.solicitante_id == request.user.pk):
         return HttpResponseForbidden("Acesso não autorizado.")
-    return render(request, "gestao/detalhe_abono.html", {"obj": obj, "pode_analisar": pode})
+    return render(request, "gestao/detalhe_abono.html", {
+        "obj": obj,
+        "pode_analisar": pode,
+        "substituicao_disponivel": substitui_spo,
+        "prazo_spo_expirado": _prazo_spo_expirado(obj.aceito_em),
+    })
 
 
 
@@ -1863,6 +1871,8 @@ def detalhe_solicitacao(request, pk):
         "obj": obj,
         "tramitacao": tramitacao,
         "pode_analisar": pode_analisar,
+        "substituicao_disponivel": substitui_spo,
+        "prazo_spo_expirado": _prazo_spo_expirado(tramitacao.aceite_em if tramitacao else None),
         "etapa_atual": obj.etapa,
         "codigo_pendente": request.session.get("solis_assinatura_pendente", {}).get("solicitacao_id") == obj.pk and request.session.get("solis_assinatura_pendente", {}).get("usuario_id") == request.user.pk,
         "codigo_aceite_pendente": request.session.get("solis_aceite_permuta_pendente", {}).get("solicitacao_id") == obj.pk and request.session.get("solis_aceite_permuta_pendente", {}).get("usuario_id") == request.user.pk,
