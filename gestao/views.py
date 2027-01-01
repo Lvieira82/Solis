@@ -1772,53 +1772,8 @@ def baixar_anexo_solicitacao(request, pk, anexo_id):
 
 @login_required
 def novo_abono(request):
-    form = AbonoForm(request.POST or None)
-    if request.method == "POST" and form.is_valid():
-        matricula = (form.cleaned_data.get("matricula_solicitado") or "").strip()
-        policial = Policial.objects.select_related("user").filter(
-            matricula__iexact=matricula, user__is_active=True
-        ).first()
-        if not policial:
-            messages.error(request, "Matrícula não localizada no cadastro ativo da unidade.")
-            return render(request, "gestao/abono_form.html", {"form": form})
-        if policial.user_id == request.user.pk:
-            messages.error(request, "Você não pode solicitar abono para si mesmo.")
-            return render(request, "gestao/abono_form.html", {"form": form})
-        if not policial.user.email:
-            messages.error(request, "O policial localizado não possui e-mail cadastrado. Atualize o cadastro antes de enviar o convite.")
-            return render(request, "gestao/abono_form.html", {"form": form})
-        unidade_origem = _unidade_do_solicitante(request.user)
-        if not unidade_origem:
-            messages.error(request, "O solicitante não possui unidade organizacional vinculada. Atualize a lotação antes de registrar o abono.")
-            return render(request, "gestao/abono_form.html", {"form": form})
-        obj = form.save(commit=False)
-        obj.solicitante = request.user
-        obj.unidade_origem = unidade_origem
-        obj.nome_solicitado = policial.user.get_full_name() or policial.user.get_username()
-        obj.email_solicitado = policial.user.email
-        obj.matricula_solicitado = policial.matricula
-        obj.save()
-        link = request.build_absolute_uri(reverse("aceitar_abono", args=[obj.token_aceite]))
-        assunto = "Confirmação de participação em solicitação de abono – 95ª CIPM"
-        corpo = (
-            f"Prezado(a) {obj.nome_solicitado},\n\n"
-            "Você foi indicado(a) em uma solicitação de abono de serviço. "
-            "Acesse o link individual abaixo para consultar os dados e registrar seu aceite:\n\n"
-            f"{link}\n\nEste link é individual. Em caso de divergência, não confirme o aceite."
-        )
-        try:
-            enviado = send_mail(assunto, corpo, None, [obj.email_solicitado], fail_silently=False)
-        except Exception:
-            logger.exception("Falha ao enviar convite de abono %s", obj.protocolo)
-            enviado = 0
-        if enviado != 1:
-            obj.delete()
-            messages.error(request, "Não foi possível enviar o convite por e-mail. Nenhum abono foi registrado; tente novamente mais tarde.")
-            return render(request, "gestao/abono_form.html", {"form": form})
-        RegistroAuditoria.objects.create(usuario=request.user, acao="Criação de abono e envio de e-mail", objeto=f"Abono {obj.protocolo}")
-        messages.success(request, "Abono registrado. O convite foi enviado ao e-mail cadastrado do policial.")
-        return redirect("dashboard")
-    return render(request, "gestao/abono_form.html", {"form": form})
+    """Compatibilidade com links antigos: o cadastro único é Nova solicitação."""
+    return redirect("nova_solicitacao")
 
 def aceitar_abono(request, token):
     obj = get_object_or_404(Abono, token_aceite=token)
