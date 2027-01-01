@@ -1775,37 +1775,77 @@ def novo_abono(request):
     """Compatibilidade com links antigos: o cadastro único é Nova solicitação."""
     return redirect("nova_solicitacao")
 
+@login_required
 def aceitar_abono(request, token):
-    obj = get_object_or_404(Abono, token_aceite=token)
+    obj = get_object_or_404(Abono.objects.select_related("solicitante"), token_aceite=token)
+    policial = Policial.objects.filter(user=request.user, matricula=obj.matricula_solicitado).first()
+    if not policial or (request.user.email or "").strip().lower() != obj.email_solicitado.strip().lower():
+        return HttpResponseForbidden("Somente o policial indicado, autenticado com sua própria conta e e-mail cadastrado, pode confirmar este abono.")
     if request.method == "POST":
+        senha = request.POST.get("senha", "")
+        if not senha or not request.user.check_password(senha):
+            messages.error(request, "Senha incorreta. A identidade não foi confirmada.")
+            return render(request, "gestao/aceite_abono.html", {"abono": obj})
+        codigo = request.POST.get("codigo", "").strip()
+        if not codigo:
+            codigo = f"{secrets.randbelow(1000000):06d}"
+            obj.codigo_aceite_hash = make_password(codigo)
+            obj.codigo_aceite_expira_em = timezone.now() + timedelta(minutes=10)
+            obj.codigo_aceite_tentativas = 0
+            obj.save(update_fields=["codigo_aceite_hash", "codigo_aceite_expira_em", "codigo_aceite_tentativas"])
+            try:
+                enviado = send_mail(
+                    "Código de confirmação do abono – SOLIS",
+                    f"Seu código de confirmação é {codigo}. Expira em 10 minutos. Não compartilhe.",
+                    None, [obj.email_solicitado], fail_silently=False,
+                )
+            except Exception:
+                logger.exception("Falha no envio do código de aceite do abono %s", obj.protocolo)
+                enviado = 0
+            if enviado != 1:
+                obj.codigo_aceite_hash = ""
+                obj.codigo_aceite_expira_em = None
+                obj.save(update_fields=["codigo_aceite_hash", "codigo_aceite_expira_em"])
+                messages.error(request, "Não foi possível enviar o código. O aceite não foi registrado.")
+            else:
+                messages.info(request, "Código enviado ao e-mail institucional cadastrado. Informe-o para concluir o aceite.")
+            return render(request, "gestao/aceite_abono.html", {"abono": obj, "codigo_enviado": enviado == 1})
         if obj.aceito_em:
             messages.info(request, "Este aceite já foi registrado.")
+        elif not obj.codigo_aceite_hash or not obj.codigo_aceite_expira_em or obj.codigo_aceite_expira_em <= timezone.now() or obj.codigo_aceite_tentativas >= 5 or not check_password(codigo, obj.codigo_aceite_hash):
+            obj.codigo_aceite_tentativas = min(5, obj.codigo_aceite_tentativas + 1)
+            obj.save(update_fields=["codigo_aceite_tentativas"])
+            messages.error(request, "Código inválido, expirado ou limite de tentativas atingido.")
+            return render(request, "gestao/aceite_abono.html", {"abono": obj, "codigo_enviado": True})
         else:
-            email = request.POST.get("email", "").strip().lower()
-            if email != obj.email_solicitado.lower():
-                messages.error(request, "O e-mail informado não corresponde ao destinatário do convite.")
-                return render(request, "gestao/aceite_abono.html", {"abono": obj})
             with transaction.atomic():
                 abono = Abono.objects.select_for_update().get(pk=obj.pk)
+                if abono.aceito_em:
+                    messages.info(request, "Este aceite já foi registrado.")
+                    return render(request, "gestao/aceite_abono.html", {"abono": abono})
                 abono.aceito_em = timezone.now()
-                abono.aceito_por = email
+                abono.aceito_por = request.user.email
                 abono.status = "aceito"
                 abono.etapa = "spo"
-                abono.save(update_fields=["aceito_em", "aceito_por", "status", "etapa"])
+                abono.codigo_aceite_hash = ""
+                abono.codigo_aceite_expira_em = None
+                abono.save(update_fields=["aceito_em", "aceito_por", "status", "etapa", "codigo_aceite_hash", "codigo_aceite_expira_em"])
                 HistoricoTramitacao.objects.create(
                     abono=abono, etapa="spo", unidade=abono.unidade_origem,
-                    resultado="encaminhado_apos_aceite",
+                    responsavel=request.user, resultado="aceite_autenticado_por_senha_e_codigo",
+                    encerrado_em=abono.aceito_em,
+                )
+                RegistroAuditoria.objects.create(
+                    usuario=request.user, acao="Aceite autenticado de abono",
+                    objeto=f"Abono {abono.protocolo}",
+                    detalhes="Identidade confirmada por senha da conta e código OTP enviado ao e-mail cadastrado.",
                 )
                 protocolo_alerta = str(abono.protocolo)
                 link_alerta = request.build_absolute_uri(reverse("detalhe_abono", args=[abono.pk]))
-                transaction.on_commit(lambda: _notificar_chefia_spo_apos_aceite(
-                    "abono", protocolo_alerta, link_alerta
-                ))
-            RegistroAuditoria.objects.create(acao="Aceite de abono", objeto=f"Abono {obj.protocolo}", detalhes=f"Aceite registrado para {email}")
+                transaction.on_commit(lambda: _notificar_chefia_spo_apos_aceite("abono", protocolo_alerta, link_alerta))
             return render(request, "gestao/aceite_concluido.html", {"abono": obj})
     return render(request, "gestao/aceite_abono.html", {"abono": obj})
 
-@login_required
 def detalhe_solicitacao(request, pk):
     obj = get_object_or_404(Solicitacao.objects.select_related("solicitante"), pk=pk)
     tramitacao = TramitacaoSolicitacao.objects.filter(solicitacao=obj).first()
