@@ -31,14 +31,14 @@
 <p>Você foi indicado para esta permuta. Após o login, basta aceitar ou recusar. Se aceitar, receberá um código para confirmar a assinatura digital.</p>
 {% if codigo_aceite_pendente %}
 <form method="post" action="{% url 'aceitar_permutas' obj.pk %}">{% csrf_token %}
-<input type="hidden" name="decisao" value="aceita">
-<label>Código de confirmação enviado ao seu e-mail<input class="field" name="codigo" inputmode="numeric" maxlength="6" pattern="[0-9]{6}" required autocomplete="one-time-code"></label>
+<input type="hidden" name="decisao" value="aceita"><label>Senha da sua conta SOLIS<input class="field" type="password" name="senha" required autocomplete="current-password"></label>
+<label>Senha da sua conta SOLIS<input class="field" type="password" name="senha" required autocomplete="current-password"></label><label>Código de confirmação enviado ao seu e-mail<input class="field" name="codigo" inputmode="numeric" maxlength="6" pattern="[0-9]{6}" required autocomplete="one-time-code"></label>
 <button class="btn primary">Confirmar aceite e assinar</button>
 </form>
 {% else %}
 <form method="post" action="{% url 'aceitar_permutas' obj.pk %}">{% csrf_token %}
-<button class="btn primary" name="decisao" value="aceita">Aceitar permuta</button>
-<button class="btn secondary" name="decisao" value="recusada">Recusar permuta</button>
+<label>Senha da sua conta SOLIS<input class="field" type="password" name="senha" required autocomplete="current-password"></label><button class="btn primary" name="decisao" value="aceita">Aceitar permuta</button>
+<label>Senha da sua conta SOLIS<input class="field" type="password" name="senha" required autocomplete="current-password"></label><button class="btn secondary" name="decisao" value="recusada">Recusar permuta</button>
 </form>
 {% endif %}
 {% else %}<p class="status">Aguardando resposta do policial indicado.</p>{% endif %}
