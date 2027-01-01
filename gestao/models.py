@@ -47,6 +47,7 @@ class Solicitacao(models.Model):
     parecer_spo = models.TextField(blank=True)
     parecer_subcomandante = models.TextField(blank=True)
     decisao_comandante = models.TextField(blank=True)
+    alerta_subcomandante_enviado_em = models.DateTimeField(null=True, blank=True)
     unidade_origem = models.ForeignKey("UnidadeOrganizacional", null=True, blank=True, on_delete=models.PROTECT, related_name="solicitacoes")
     def __str__(self):
         return f"{self.tipo} - {self.protocolo}"
@@ -69,6 +70,7 @@ class Abono(models.Model):
     parecer_chefe = models.TextField(blank=True)
     parecer_subcomandante = models.TextField(blank=True)
     decisao_comandante = models.TextField(blank=True)
+    alerta_subcomandante_enviado_em = models.DateTimeField(null=True, blank=True)
     data_criacao = models.DateTimeField(default=timezone.now)
     def __str__(self):
         return f"Abono {self.protocolo}"
