@@ -2645,11 +2645,20 @@ def aceitar_permutas(request, pk):
         tramitacao.status_aceite = "recusada"
         tramitacao.aceite_em = timezone.now()
         tramitacao.save(update_fields=["status_aceite", "aceite_em"])
+        obj.etapa = "indeferida"
+        obj.save(update_fields=["etapa"])
         RegistroAuditoria.objects.create(
             usuario=request.user, acao="Resposta à permuta",
             objeto=obj.protocolo, detalhes="Permuta recusada pelo policial indicado."
         )
-        messages.success(request, "Recusa registrada.")
+        destinatarios = [obj.solicitante.email] if obj.solicitante.email else []
+        if destinatarios:
+            transaction.on_commit(lambda: _notificar_resultado_com_pdf(
+                destinatarios, f"Permuta recusada – Protocolo {obj.protocolo}",
+                obj.protocolo, obj.tipo, obj.descricao or "Permuta recusada pelo policial indicado.",
+                "INDEFERIDA", Solicitacao.objects.select_related("solicitante").get(pk=obj.pk), "solicitacao",
+            ))
+        messages.success(request, "Recusa registrada. A permuta foi encerrada e o solicitante será comunicado por e-mail.")
         return redirect("detalhe_solicitacao", pk=pk)
 
     # O policial já se autenticou no login. Para o aceite, basta validar
