@@ -344,9 +344,10 @@ def _notificar_chefia_spo_apos_aceite(tipo, protocolo, link):
         logger.error("Aceite %s registrado, mas não há e-mail de responsável ativo da SPO.", protocolo)
         return
     assunto = f"Análise necessária no SOLIS: {tipo} – {protocolo}"
+    frase = "Há um abono no SOLIS para sua análise." if tipo == "abono" else "Há uma permuta no SOLIS para sua análise."
     corpo = (
         "Prezado Chefe da SPO,\n\n"
-        f"Há um(a) {tipo} no SOLIS para sua análise.\n\n"
+        f"{frase}\n\n"
         f"Protocolo: {protocolo}\n\n"
         "Acesse o processo pelo link abaixo. O sistema solicitará sua matrícula e senha pessoal.\n\n"
         f"{link}\n\n"
@@ -780,6 +781,21 @@ def analisar_solicitacoes(request):
         pendentes = pendentes.filter(unidade_origem_id__in=unidades_ids)
         abonos_pendentes = abonos_pendentes.filter(unidade_origem_id__in=unidades_ids)
 
+    # Após 48 horas do aceite, o Subcomandante recebe na fila os processos
+    # ainda parados na SPO, podendo atuar em substituição formal.
+    if "Subcomandante" in grupos and not administrador:
+        limite_spo = timezone.now() - timedelta(hours=48)
+        permutas_vencidas = Solicitacao.objects.filter(
+            etapa="spo", tipo__icontains="permuta",
+            tramitacao__status_aceite="aceita",
+            tramitacao__aceite_em__lte=limite_spo,
+        ).select_related("solicitante", "unidade_origem")
+        abonos_vencidos = Abono.objects.filter(
+            etapa="spo", aceito_em__lte=limite_spo,
+        ).select_related("solicitante", "unidade_origem")
+        pendentes = (pendentes | permutas_vencidas).distinct()
+        abonos_pendentes = (abonos_pendentes | abonos_vencidos).distinct()
+
     total = pendentes.count() + abonos_pendentes.count() + carga_fixa_pendente.count()
     return render(request, "gestao/analisar_solicitacoes.html", {
         "solicitacoes_pendentes": pendentes,
@@ -795,7 +811,11 @@ def detalhe_abono(request, pk):
     unidade = obj.unidade_origem
     etapas_grupos = {"spo": {"Chefe de seção", "Chefe de pelotão"}, "subcomandante": {"Subcomandante"}, "comandante": {"Comandante"}}
     grupos = set(request.user.groups.values_list("name", flat=True))
-    pode = ("Comandante" in grupos and obj.etapa in ("spo", "subcomandante", "comandante") and bool(obj.aceito_em)) or (obj.etapa in etapas_grupos and (
+    substitui_spo = (
+        obj.etapa == "spo" and "Subcomandante" in grupos
+        and _prazo_spo_expirado(obj.aceito_em)
+    )
+    pode = ("Comandante" in grupos and obj.etapa in ("spo", "subcomandante", "comandante") and bool(obj.aceito_em)) or substitui_spo or (obj.etapa in etapas_grupos and (
         bool(grupos.intersection(etapas_grupos[obj.etapa])) if obj.etapa != "spo"
         else _usuario_pode_analisar_unidade(request.user, unidade)
     ))
@@ -1824,7 +1844,12 @@ def detalhe_solicitacao(request, pk):
         "comandante": {"Comandante"},
     }
     aceite_ok = not (tramitacao and tramitacao.exige_aceite) or tramitacao.status_aceite == "aceita"
-    pode_analisar = ("Comandante" in grupos and obj.etapa in ("spo", "subcomandante", "comandante") and aceite_ok) or (obj.etapa in etapa_grupos and (
+    substitui_spo = (
+        obj.etapa == "spo" and "Subcomandante" in grupos
+        and tramitacao is not None and tramitacao.status_aceite == "aceita"
+        and _prazo_spo_expirado(tramitacao.aceite_em)
+    )
+    pode_analisar = ("Comandante" in grupos and obj.etapa in ("spo", "subcomandante", "comandante") and aceite_ok) or substitui_spo or (obj.etapa in etapa_grupos and (
         _usuario_pode_analisar_unidade(request.user, obj.unidade_origem)
         if obj.etapa == "spo" else bool(grupos.intersection(etapa_grupos[obj.etapa]))
     ))
