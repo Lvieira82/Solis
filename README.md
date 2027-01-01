@@ -143,3 +143,22 @@ Cadastre cada conta com um registro `Policial` vinculado e matrícula única ant
 
 ### Aviso de uso
 Esta publicação serve para validação técnica/demonstração. O README já registra funcionalidades ainda não finalizadas, como assinatura Gov.br, tramitação e permissões completas. Não utilize dados pessoais, documentos funcionais ou solicitações reais até concluir os controles de acesso, auditoria, política de retenção, e-mail e validação institucional.
+
+
+## Alertas de substituição da SPO após 48 horas
+
+Foi incluído o comando administrativo `python manage.py alertar_subcomandante_spo`. Ele verifica permutas aceitas há pelo menos 48 horas e solicitações de dispensa por apreensão de arma sem decisão da SPO há pelo menos 48 horas. Também verifica abonos aceitos há pelo menos 48 horas. O acesso do Subcomandante só é liberado depois que o envio do alerta é confirmado e sua data/hora é gravada no próprio processo.
+
+### Agendamento obrigatório no Render
+
+No painel do Render, crie um **Cron Job** usando o mesmo repositório, branch `main`, região e variável `DATABASE_URL` do Web Service:
+
+- Build Command: `pip install -r requirements.txt`
+- Command: `python manage.py alertar_subcomandante_spo`
+- Schedule (UTC): `0 * * * *` (a cada hora, no minuto zero).
+
+Configure também as variáveis de ambiente de e-mail necessárias para que o Cron Job consiga entregar as mensagens. Sem esse Cron Job ativo, o alerta não será enviado automaticamente e o Subcomandante continuará sem acesso de substituição, mesmo após as 48 horas.
+
+### Confirmação de identidade dos policiais indicados
+
+O aceite de abono exige login na conta SOLIS vinculada à matrícula indicada, senha da conta e código temporário enviado ao e-mail cadastrado, com validade de 10 minutos e limite de cinco tentativas. A resposta à permuta exige senha e código de confirmação por e-mail. O cadastro de abono possui uma única entrada: `/solicitacoes/nova/`; o endereço antigo `/abonos/novo/` redireciona para ela.
