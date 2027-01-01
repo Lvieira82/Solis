@@ -8,8 +8,8 @@
 <div class="panel profile-panel">
   <div class="profile-preview">
     <div class="profile-photo-preview-wrap">
-      {% if perfil_usuario and perfil_usuario.foto %}
-        <img id="profile-photo-preview" class="profile-photo-large" src="{{ perfil_usuario.foto.url }}" alt="Foto do perfil">
+      {% if foto_perfil %}
+        <img id="profile-photo-preview" class="profile-photo-large" src="{{ foto_perfil.url }}" alt="Foto de {{ user.get_full_name|default:user.username }}">
       {% else %}
         <div id="profile-photo-placeholder" class="profile-photo-placeholder">FOTO</div>
         <img id="profile-photo-preview" class="profile-photo-large" alt="Pré-visualização da foto" hidden>
