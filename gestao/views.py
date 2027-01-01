@@ -831,7 +831,7 @@ def detalhe_abono(request, pk):
         "obj": obj,
         "pode_analisar": pode,
         "substituicao_disponivel": substitui_spo,
-        "prazo_spo_expirado": _prazo_spo_expirado(obj.aceito_em),
+        "prazo_spo_expirado": bool(obj.alerta_subcomandante_enviado_em and _prazo_spo_expirado(obj.aceito_em)),
     })
 
 
@@ -1075,6 +1075,7 @@ def decidir_abono(request, pk):
         substitui_spo = (
             etapa == "spo"
             and "Subcomandante" in grupos
+            and bool(obj.alerta_subcomandante_enviado_em)
             and _prazo_spo_expirado(obj.aceito_em)
         )
         if etapa not in ("spo", "subcomandante", "comandante"):
@@ -1877,7 +1878,7 @@ def detalhe_solicitacao(request, pk):
         "tramitacao": tramitacao,
         "pode_analisar": pode_analisar,
         "substituicao_disponivel": substitui_spo,
-        "prazo_spo_expirado": _prazo_spo_expirado(tramitacao.aceite_em if tramitacao else None),
+        "prazo_spo_expirado": bool(obj.alerta_subcomandante_enviado_em and _prazo_spo_expirado(tramitacao.aceite_em if tramitacao else None)),
         "etapa_atual": obj.etapa,
         "codigo_pendente": request.session.get("solis_assinatura_pendente", {}).get("solicitacao_id") == obj.pk and request.session.get("solis_assinatura_pendente", {}).get("usuario_id") == request.user.pk,
         "codigo_aceite_pendente": request.session.get("solis_aceite_permuta_pendente", {}).get("solicitacao_id") == obj.pk and request.session.get("solis_aceite_permuta_pendente", {}).get("usuario_id") == request.user.pk,
