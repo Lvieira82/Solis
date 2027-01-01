@@ -1220,10 +1220,11 @@ def decidir_solicitacao(request, pk):
             substitui_spo = (
                 etapa == "spo"
                 and "Subcomandante" in grupos
-                and tramitacao_atual is not None
-                and tramitacao_atual.status_aceite == "aceita"
                 and bool(obj.alerta_subcomandante_enviado_em)
-                and _prazo_spo_expirado(tramitacao_atual.aceite_em)
+                and (
+                    (tramitacao_atual is not None and tramitacao_atual.status_aceite == "aceita" and _prazo_spo_expirado(tramitacao_atual.aceite_em))
+                    or (encerra_na_spo and _prazo_spo_expirado(obj.data_criacao))
+                )
             )
             autorizado = decisor_comandante or substitui_spo or (
                 (_usuario_responsavel_spo(request.user) or _usuario_pode_analisar_unidade(request.user, obj.unidade_origem))
