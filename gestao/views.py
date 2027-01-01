@@ -1864,9 +1864,11 @@ def detalhe_solicitacao(request, pk):
     aceite_ok = not (tramitacao and tramitacao.exige_aceite) or tramitacao.status_aceite == "aceita"
     substitui_spo = (
         obj.etapa == "spo" and "Subcomandante" in grupos
-        and tramitacao is not None and tramitacao.status_aceite == "aceita"
         and bool(obj.alerta_subcomandante_enviado_em)
-        and _prazo_spo_expirado(tramitacao.aceite_em)
+        and (
+            (tramitacao is not None and tramitacao.status_aceite == "aceita" and _prazo_spo_expirado(tramitacao.aceite_em))
+            or ((obj.tipo or "").strip().casefold().startswith("dispensa por apreensão") and _prazo_spo_expirado(obj.data_criacao))
+        )
     )
     pode_analisar = ("Comandante" in grupos and obj.etapa in ("spo", "subcomandante", "comandante") and aceite_ok) or substitui_spo or (obj.etapa in etapa_grupos and (
         _usuario_pode_analisar_unidade(request.user, obj.unidade_origem)
@@ -1883,7 +1885,7 @@ def detalhe_solicitacao(request, pk):
         "tramitacao": tramitacao,
         "pode_analisar": pode_analisar,
         "substituicao_disponivel": substitui_spo,
-        "prazo_spo_expirado": bool(obj.alerta_subcomandante_enviado_em and _prazo_spo_expirado(tramitacao.aceite_em if tramitacao else None)),
+        "prazo_spo_expirado": bool(obj.alerta_subcomandante_enviado_em and _prazo_spo_expirado(tramitacao.aceite_em if tramitacao else obj.data_criacao)),
         "etapa_atual": obj.etapa,
         "codigo_pendente": request.session.get("solis_assinatura_pendente", {}).get("solicitacao_id") == obj.pk and request.session.get("solis_assinatura_pendente", {}).get("usuario_id") == request.user.pk,
         "codigo_aceite_pendente": request.session.get("solis_aceite_permuta_pendente", {}).get("solicitacao_id") == obj.pk and request.session.get("solis_aceite_permuta_pendente", {}).get("usuario_id") == request.user.pk,
