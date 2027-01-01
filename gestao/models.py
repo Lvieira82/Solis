@@ -21,7 +21,7 @@ ETAPAS = [
 ]
 
 class Policial(models.Model):
-    user = models.OneToOneField(settings.AUTH_USER_MODEL, on_delete=models.CASCADE)
+    user = models.OneToOneField(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True, related_name="cadastro_policial_historico")
     matricula = models.CharField(max_length=30, unique=True)
     pelotao = models.CharField(max_length=2, default="00")
     posto_graduacao = models.CharField(max_length=80, blank=True)
