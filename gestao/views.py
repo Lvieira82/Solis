@@ -1072,6 +1072,8 @@ def decidir_abono(request, pk):
         grupos = set(request.user.groups.values_list("name", flat=True))
         fluxo_exclusivo_spo = True
         decisor_comandante = "Comandante" in grupos and not fluxo_exclusivo_spo
+        if etapa != "spo":
+            return HttpResponseForbidden("Abono é decidido exclusivamente pela SPO; não há etapa de Comandante.")
         substitui_spo = (
             etapa == "spo"
             and "Subcomandante" in grupos
@@ -1209,6 +1211,8 @@ def decidir_solicitacao(request, pk):
             encerra_na_spo = tipo_normalizado.startswith("dispensa por apreensão")
             fluxo_exclusivo_spo = eh_permuta or eh_abono or encerra_na_spo
             decisor_comandante = "Comandante" in grupos and not fluxo_exclusivo_spo
+            if fluxo_exclusivo_spo and etapa != "spo":
+                return HttpResponseForbidden("Esta modalidade é decidida exclusivamente pela SPO; não há etapa de Comandante.")
             if etapa not in ("spo", "subcomandante", "comandante"):
                 messages.error(request, "Processo encerrado. Nenhuma nova tramitação ou decisão é permitida.")
                 return redirect("detalhe_solicitacao", pk=pk)
