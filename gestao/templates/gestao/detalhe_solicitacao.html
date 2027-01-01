@@ -6,6 +6,7 @@
 <p class="muted">Protocolo {{ obj.protocolo }}</p>
 <div class="detail"><b>Solicitante</b><span>{{ obj.solicitante.get_full_name|default:obj.solicitante.username }}</span><b>Data</b><span>{{ obj.data_criacao|date:"d/m/Y H:i" }}</span><b>Situação</b><span>{{ obj.get_etapa_display }}</span><b>Descrição</b><span>{{ obj.descricao|linebreaksbr }}</span>
 {% if "permuta" in obj.tipo|lower %}<b>Data do serviço do solicitante</b><span>{{ obj.data_servico_solicitante|date:"d/m/Y"|default:"Não informada" }}</span><b>Data do serviço do policial indicado</b><span>{{ obj.data_servico_solicitado|date:"d/m/Y"|default:"Não informada" }}</span>{% endif %}</div>
+{% if obj.tramitacao and obj.tramitacao.status_aceite == "aceita" and obj.etapa == "spo" %}<p class="muted">Prazo de manifestação da SPO: 48 horas após o aceite. {% if prazo_spo_expirado %}Prazo encerrado: o Subcomandante pode assumir formalmente a análise.{% else %}A substituição pelo Subcomandante ainda não está disponível.{% endif %}</p>{% elif obj.parecer_subcomandante and "SUBSTITUIÇÃO DA SPO" in obj.parecer_subcomandante %}<p class="status">Manifestação registrada pelo Subcomandante em substituição à SPO, após 48 horas sem manifestação.</p>{% endif %}
 {% if pode_analisar %}
 <section class="panel" style="margin:20px 0;border-left:5px solid #8f7c6e">
 <h2>Análise da solicitação</h2>
