@@ -1069,7 +1069,8 @@ def decidir_abono(request, pk):
         obj = get_object_or_404(Abono.objects.select_for_update(of=("self",)).select_related("unidade_origem"), pk=pk)
         etapa = obj.etapa
         grupos = set(request.user.groups.values_list("name", flat=True))
-        decisor_comandante = "Comandante" in grupos
+        fluxo_exclusivo_spo = True
+        decisor_comandante = "Comandante" in grupos and not fluxo_exclusivo_spo
         substitui_spo = (
             etapa == "spo"
             and "Subcomandante" in grupos
@@ -1101,7 +1102,7 @@ def decidir_abono(request, pk):
                 "SUBSTITUIÇÃO DA SPO APÓS 48 HORAS: " +
                 ("DEFERIDO: " if decisao == "autorizar" else "INDEFERIDO: ") + parecer
             )
-            proxima = "comandante"
+            proxima = "concluida"
         elif etapa == "spo":
             obj.parecer_chefe = ("DEFERIDO: " if decisao == "autorizar" else "INDEFERIDO: ") + parecer
             proxima = "concluida"
@@ -1169,7 +1170,7 @@ def decidir_abono(request, pk):
     messages.success(
         request,
         "Abono deferido e encerrado pela SPO." if decisao == "autorizar" and etapa == "spo"
-        else "Abono assumido pelo Subcomandante em substituição à SPO e encaminhado ao Comandante." if decisao == "autorizar" and substitui_spo
+        else "Abono deferido e encerrado pelo Subcomandante em substituição à SPO." if decisao == "autorizar" and substitui_spo
         else "Abono deferido pelo Comandante." if decisao == "autorizar"
         else "Abono indeferido."
     )
@@ -1200,7 +1201,12 @@ def decidir_solicitacao(request, pk):
             )
             etapa = obj.etapa
             grupos = set(request.user.groups.values_list("name", flat=True))
-            decisor_comandante = "Comandante" in grupos
+            tipo_normalizado = (obj.tipo or "").strip().casefold()
+            eh_permuta = "permuta" in tipo_normalizado
+            eh_abono = tipo_normalizado == "abono de serviço"
+            encerra_na_spo = tipo_normalizado.startswith("dispensa por apreensão")
+            fluxo_exclusivo_spo = eh_permuta or eh_abono or encerra_na_spo
+            decisor_comandante = "Comandante" in grupos and not fluxo_exclusivo_spo
             if etapa not in ("spo", "subcomandante", "comandante"):
                 messages.error(request, "Processo encerrado. Nenhuma nova tramitação ou decisão é permitida.")
                 return redirect("detalhe_solicitacao", pk=pk)
@@ -1221,10 +1227,7 @@ def decidir_solicitacao(request, pk):
             if not autorizado:
                 return HttpResponseForbidden("Você não pode analisar esta etapa.")
 
-            tipo_normalizado = (obj.tipo or "").strip().casefold()
-            eh_permuta = "permuta" in tipo_normalizado
-            encerra_na_spo = tipo_normalizado.startswith("dispensa por apreensão")
-            decisao_final_na_spo = eh_permuta or encerra_na_spo
+            decisao_final_na_spo = eh_permuta or eh_abono or encerra_na_spo
 
             if decisao == "autorizar" and (tipo_normalizado == "folga" or tipo_normalizado.startswith("dispensa por apreensão")):
                 dia_beneficio = obj.data_servico_solicitante
@@ -1250,7 +1253,7 @@ def decidir_solicitacao(request, pk):
                     "SUBSTITUIÇÃO DA SPO APÓS 48 HORAS: " +
                     ("DEFERIDO: " if decisao == "autorizar" else "INDEFERIDO: ") + parecer
                 )
-                proxima = "comandante"
+                proxima = "concluida"
             elif etapa == "spo":
                 obj.parecer_spo = ("DEFERIDO: " if decisao == "autorizar" else "INDEFERIDO: ") + parecer
                 proxima = "concluida" if decisao_final_na_spo else "subcomandante"
