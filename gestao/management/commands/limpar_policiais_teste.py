@@ -10,6 +10,7 @@ from gestao.models import (
     EscalaPolicial,
     RegistroAuditoria,
     RegistroExclusao,
+    ConcessaoDispensa,
 )
 
 ALVOS = {
@@ -60,9 +61,26 @@ class Command(BaseCommand):
                         f"{credito.pk} com utilização vinculada. É necessária análise manual."
                     )
 
+        # Créditos de teste podem permanecer mesmo após a remoção do perfil.
+        # Só removemos créditos sem utilização; concessões-mãe são preservadas.
+        ids_policiais_alvo = list(ALVOS.values())
+        creditos_alvo = CreditoDispensa.objects.filter(policial_id__in=ids_policiais_alvo)
+        for credito in creditos_alvo:
+            if credito.quantidade_utilizada or credito.utilizacoes.exists():
+                raise CommandError(
+                    f"Limpeza interrompida: o crédito {credito.pk} possui utilização "
+                    "registrada. Nenhum crédito será removido."
+                )
+
         resumo = []
         try:
             with transaction.atomic():
+                creditos_removidos_sem_perfil = CreditoDispensa.objects.filter(
+                    policial_id__in=ids_policiais_alvo
+                ).count()
+                CreditoDispensa.objects.filter(
+                    policial_id__in=ids_policiais_alvo
+                ).delete()
                 for policial in encontrados:
                     user = policial.user or usuarios_alvo.get(policial.matricula)
                     creditos = CreditoDispensa.objects.filter(policial=policial)
@@ -108,7 +126,13 @@ class Command(BaseCommand):
                     # transação inteira será revertida e o comando informará o vínculo.
                     if user:
                         user_id = user.pk
-                        user.delete()
+                        # Concessões de teste referenciam o comandante com PROTECT.
+                        # Preserva a identidade histórica e desativa o login.
+                        if ConcessaoDispensa.objects.filter(comandante=user).exists():
+                            user.is_active = False
+                            user.save(update_fields=["is_active"])
+                        else:
+                            user.delete()
 
                     resumo.append((matricula, user_id if user else None, qtd_creditos))
 
@@ -129,7 +153,11 @@ class Command(BaseCommand):
                             objeto=f"Usuário {user_id}",
                             detalhes=f"Conta de teste username={matricula} removida.",
                         )
-                        user.delete()
+                        if ConcessaoDispensa.objects.filter(comandante=user).exists():
+                            user.is_active = False
+                            user.save(update_fields=["is_active"])
+                        else:
+                            user.delete()
                         resumo.append((matricula, user_id, 0))
 
         except ProtectedError as exc:
@@ -146,4 +174,19 @@ class Command(BaseCommand):
                     f"conta de acesso removida; {qtd_creditos} crédito(s) de teste removido(s)."
                 )
             )
-        self.stdout.write(self.style.SUCCESS("Limpeza concluída com auditoria preservada."))
+        if creditos_removidos_sem_perfil:
+            RegistroAuditoria.objects.create(
+                usuario=None,
+                acao="Remoção de créditos de dispensa de teste",
+                objeto="Cadastros de teste autorizados",
+                detalhes=(
+                    f"{creditos_removidos_sem_perfil} crédito(s) sem utilização removido(s); "
+                    "registros de concessão preservados."
+                ),
+            )
+        self.stdout.write(
+            self.style.SUCCESS(
+                f"Limpeza concluída com auditoria preservada. "
+                f"Créditos de teste removidos: {creditos_removidos_sem_perfil}."
+            )
+        )
