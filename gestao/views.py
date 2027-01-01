@@ -2639,6 +2639,11 @@ def aceitar_permutas(request, pk):
         messages.error(request, "Decisão inválida.")
         return redirect("detalhe_solicitacao", pk=pk)
 
+    senha = request.POST.get("senha", "")
+    if not senha or not request.user.check_password(senha):
+        messages.error(request, "Senha incorreta. A resposta não foi registrada.")
+        return redirect("detalhe_solicitacao", pk=pk)
+
     if decisao == "recusada":
         tramitacao.status_aceite = "recusada"
         tramitacao.aceite_em = timezone.now()
