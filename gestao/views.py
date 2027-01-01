@@ -2736,21 +2736,44 @@ def conceder_dispensas(request):
                 messages.error(request, "Selecione ao menos um crédito para revogar ou escolha TODOS.")
                 return redirect("conceder_dispensas")
             qs = qs.filter(pk__in=ids)
-        with transaction.atomic():
-            revogados = 0
-            for credito in qs.select_for_update():
-                saldo_anterior = credito.saldo
-                if saldo_anterior <= 0:
-                    continue
-                credito.quantidade_concedida = credito.quantidade_utilizada
-                credito.save(update_fields=["quantidade_concedida"])
-                RegistroAuditoria.objects.create(
-                    usuario=request.user, acao="Revogação de créditos de dispensa",
-                    objeto=credito.policial.matricula,
-                    detalhes=f"Créditos revogados: {saldo_anterior}; utilizados preservados: {credito.quantidade_utilizada}; concessão: {credito.concessao_id}.",
-                )
-                revogados += 1
-        messages.success(request, f"Revogação concluída: {revogados} registro(s) de crédito atualizado(s). As dispensas já utilizadas foram preservadas.")
+        try:
+            with transaction.atomic():
+                revogados = 0
+                for credito in qs.select_for_update():
+                    saldo_anterior = credito.saldo
+                    if saldo_anterior <= 0:
+                        continue
+                    credito.quantidade_concedida = credito.quantidade_utilizada
+                    credito.save(update_fields=["quantidade_concedida"])
+                    RegistroAuditoria.objects.create(
+                        usuario=request.user,
+                        acao="Revogação de créditos de dispensa",
+                        objeto=str(credito.policial.matricula),
+                        detalhes=(
+                            f"Créditos revogados: {saldo_anterior}; "
+                            f"utilizados preservados: {credito.quantidade_utilizada}; "
+                            f"concessão: {credito.concessao_id}."
+                        ),
+                    )
+                    revogados += 1
+        except Exception:
+            logger.exception(
+                "Falha ao revogar créditos de dispensa. Usuário=%s; "
+                "todos=%s; ids=%s",
+                request.user.pk, todos, ids,
+            )
+            messages.error(
+                request,
+                "Não foi possível concluir a revogação. Nenhum crédito foi alterado; "
+                "a operação foi revertida. Consulte os logs do serviço SOLIS no Render.",
+            )
+            return redirect("conceder_dispensas")
+
+        messages.success(
+            request,
+            f"Revogação concluída: {revogados} registro(s) de crédito atualizado(s). "
+            "As dispensas já utilizadas foram preservadas.",
+        )
         return redirect("conceder_dispensas")
 
     if request.method == "POST":
