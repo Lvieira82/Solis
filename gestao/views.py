@@ -2728,7 +2728,10 @@ def conceder_dispensas(request):
     if request.method == "POST" and request.POST.get("acao") == "revogar":
         ids = request.POST.getlist("creditos")
         todos = request.POST.get("revogar_todos") == "1"
-        qs = CreditoDispensa.objects.select_related("policial__user").filter(
+        # Não usar select_related aqui: policial__user pode gerar LEFT OUTER JOIN
+        # (user é anulável) e PostgreSQL não permite FOR UPDATE sobre o lado
+        # nullable desse JOIN. O bloqueio deve atingir somente CreditoDispensa.
+        qs = CreditoDispensa.objects.filter(
             quantidade_concedida__gt=models.F("quantidade_utilizada")
         )
         if not todos:
