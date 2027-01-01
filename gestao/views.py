@@ -1378,6 +1378,11 @@ def dashboard(request):
         "abonos_pendentes": abonos.filter(status="aguardando_aceite").count(),
         "policial": policial,
         "perfil_usuario": PerfilUsuario.objects.filter(usuario=request.user).first(),
+        "foto_perfil": (
+            PerfilUsuario.objects.filter(usuario=request.user).exclude(foto="").first().foto
+            if PerfilUsuario.objects.filter(usuario=request.user).exclude(foto="").exists()
+            else (policial.foto if policial and policial.foto else None)
+        ),
         "creditos_dispensa": creditos_dispensa,
         "saldo_dispensas": saldo_dispensas,
         "permutas_responder": permutas_responder,
