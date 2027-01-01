@@ -1041,12 +1041,17 @@ def decidir_abono(request, pk):
         etapa = obj.etapa
         grupos = set(request.user.groups.values_list("name", flat=True))
         decisor_comandante = "Comandante" in grupos
+        substitui_spo = (
+            etapa == "spo"
+            and "Subcomandante" in grupos
+            and _prazo_spo_expirado(obj.aceito_em)
+        )
         if etapa not in ("spo", "subcomandante", "comandante"):
             messages.error(request, "Processo encerrado. Nenhuma nova tramitação ou decisão é permitida.")
             return redirect("detalhe_abono", pk=pk)
         if not obj.aceito_em:
             return HttpResponseForbidden("Abono ainda não aceito ou fora de etapa de análise.")
-        if decisor_comandante:
+        if decisor_comandante or substitui_spo:
             autorizado = True
         elif etapa == "spo":
             autorizado = _usuario_pode_analisar_unidade(request.user, obj.unidade_origem)
@@ -1062,9 +1067,15 @@ def decidir_abono(request, pk):
         if decisor_comandante:
             obj.decisao_comandante = ("DEFERIDO: " if decisao == "autorizar" else "INDEFERIDO: ") + parecer
             proxima = "concluida"
+        elif substitui_spo:
+            obj.parecer_subcomandante = (
+                "SUBSTITUIÇÃO DA SPO APÓS 48 HORAS: " +
+                ("DEFERIDO: " if decisao == "autorizar" else "INDEFERIDO: ") + parecer
+            )
+            proxima = "comandante"
         elif etapa == "spo":
             obj.parecer_chefe = ("DEFERIDO: " if decisao == "autorizar" else "INDEFERIDO: ") + parecer
-            proxima = "concluida"
+            proxima = "comandante"
         elif etapa == "subcomandante":
             obj.parecer_subcomandante = parecer
             proxima = "comandante"
@@ -1089,6 +1100,7 @@ def decidir_abono(request, pk):
         posto_assinante = policial_assinante.posto_graduacao if policial_assinante else ""
         papel_assinante = (
             "Comandante" if decisor_comandante or etapa == "comandante"
+            else "Subcomandante em substituição à SPO (após 48 horas)" if substitui_spo
             else "Subcomandante" if etapa == "subcomandante"
             else "Chefe da SPO"
         )
@@ -1113,7 +1125,7 @@ def decidir_abono(request, pk):
             ),
             data_hora=instante_assinatura,
         )
-        status_final = "INDEFERIDA" if decisao == "negar" else ("DEFERIDA" if decisor_comandante or etapa in ("spo", "comandante") else None)
+        status_final = "INDEFERIDA" if decisao == "negar" else ("DEFERIDA" if decisor_comandante or etapa == "comandante" else None)
         if status_final:
             destinatarios = [obj.solicitante.email, obj.email_solicitado]
             dados_servico = f"Data: {obj.data_servico:%d/%m/%Y}; descrição: {obj.dados_servico}" if obj.data_servico else obj.dados_servico
@@ -1125,7 +1137,12 @@ def decidir_abono(request, pk):
                 destinatarios, assunto, protocolo, tipo, dados_servico, status_final,
                 Abono.objects.select_related("solicitante").get(pk=abono_id), "abono",
             ))
-    messages.success(request, "Abono deferido e encerrado na SPO." if decisao == "autorizar" and etapa == "spo" else ("Abono deferido pelo Comandante." if decisao == "autorizar" else "Abono indeferido."))
+    messages.success(
+        "Abono encaminhado ao Comandante após manifestação da SPO." if decisao == "autorizar" and etapa == "spo"
+        else "Abono assumido pelo Subcomandante em substituição à SPO e encaminhado ao Comandante." if decisao == "autorizar" and substitui_spo
+        else "Abono deferido pelo Comandante." if decisao == "autorizar"
+        else "Abono indeferido."
+    )
     return redirect("analisar_solicitacoes")
 
 
