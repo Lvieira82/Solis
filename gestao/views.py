@@ -1104,7 +1104,7 @@ def decidir_abono(request, pk):
             proxima = "comandante"
         elif etapa == "spo":
             obj.parecer_chefe = ("DEFERIDO: " if decisao == "autorizar" else "INDEFERIDO: ") + parecer
-            proxima = "comandante"
+            proxima = "concluida"
         elif etapa == "subcomandante":
             obj.parecer_subcomandante = parecer
             proxima = "comandante"
@@ -1154,7 +1154,7 @@ def decidir_abono(request, pk):
             ),
             data_hora=instante_assinatura,
         )
-        status_final = "INDEFERIDA" if decisao == "negar" else ("DEFERIDA" if decisor_comandante or etapa == "comandante" else None)
+        status_final = "INDEFERIDA" if decisao == "negar" else ("DEFERIDA" if decisor_comandante or etapa in ("spo", "comandante") else None)
         if status_final:
             destinatarios = [obj.solicitante.email, obj.email_solicitado]
             dados_servico = f"Data: {obj.data_servico:%d/%m/%Y}; descrição: {obj.dados_servico}" if obj.data_servico else obj.dados_servico
@@ -1168,7 +1168,7 @@ def decidir_abono(request, pk):
             ))
     messages.success(
         request,
-        "Abono encaminhado ao Comandante após manifestação da SPO." if decisao == "autorizar" and etapa == "spo"
+        "Abono deferido e encerrado pela SPO." if decisao == "autorizar" and etapa == "spo"
         else "Abono assumido pelo Subcomandante em substituição à SPO e encaminhado ao Comandante." if decisao == "autorizar" and substitui_spo
         else "Abono deferido pelo Comandante." if decisao == "autorizar"
         else "Abono indeferido."
@@ -1224,6 +1224,7 @@ def decidir_solicitacao(request, pk):
             tipo_normalizado = (obj.tipo or "").strip().casefold()
             eh_permuta = "permuta" in tipo_normalizado
             encerra_na_spo = tipo_normalizado.startswith("dispensa por apreensão")
+            decisao_final_na_spo = eh_permuta or encerra_na_spo
 
             if decisao == "autorizar" and (tipo_normalizado == "folga" or tipo_normalizado.startswith("dispensa por apreensão")):
                 dia_beneficio = obj.data_servico_solicitante
@@ -1252,11 +1253,7 @@ def decidir_solicitacao(request, pk):
                 proxima = "comandante"
             elif etapa == "spo":
                 obj.parecer_spo = ("DEFERIDO: " if decisao == "autorizar" else "INDEFERIDO: ") + parecer
-                proxima = (
-                    "comandante" if eh_permuta
-                    else "concluida" if encerra_na_spo
-                    else "subcomandante"
-                )
+                proxima = "concluida" if decisao_final_na_spo else "subcomandante"
             elif etapa == "subcomandante":
                 obj.parecer_subcomandante = parecer
                 proxima = "comandante"
@@ -1332,7 +1329,7 @@ def decidir_solicitacao(request, pk):
                 detalhes=f"Etapa: {etapa}; decisão: {decisao}; parecer: {parecer}",
             )
 
-            status_final = "INDEFERIDA" if decisao == "negar" else ("DEFERIDA" if decisor_comandante or etapa == "comandante" or (etapa == "spo" and encerra_na_spo) else None)
+            status_final = "INDEFERIDA" if decisao == "negar" else ("DEFERIDA" if decisor_comandante or etapa == "comandante" or (etapa == "spo" and decisao_final_na_spo) else None)
             if status_final:
                 tramitacao = TramitacaoSolicitacao.objects.select_related("solicitado").filter(solicitacao=obj).first()
                 destinatarios = [obj.solicitante.email if obj.solicitante else None]
@@ -1354,7 +1351,7 @@ def decidir_solicitacao(request, pk):
             messages.success(request, "Solicitação indeferida e decisão registrada.")
         elif etapa == "comandante":
             messages.success(request, "Decisão final do Comandante registrada. Solicitação deferida.")
-        elif etapa == "spo" and (obj.tipo or "").strip().casefold() in {"dispensa por apreensão", "permuta de serviço", "permuta de serviço extra"}:
+        elif etapa == "spo" and ("permuta" in (obj.tipo or "").strip().casefold() or (obj.tipo or "").strip().casefold().startswith("dispensa por apreensão")):
             messages.success(request, "Solicitação deferida e encerrada na SPO.")
         else:
             messages.success(request, "Parecer registrado e solicitação encaminhada à próxima autoridade.")
