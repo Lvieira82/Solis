@@ -2101,6 +2101,7 @@ def _salvar_usuario(request, usuario=None):
         matricula = request.POST.get("matricula", "").strip()
         pelotao = request.POST.get("pelotao", "").strip()
         email = request.POST.get("email", "").strip()
+        nome_completo = " ".join(request.POST.get("nome_completo", "").split())
         posto = request.POST.get("posto_graduacao", "").strip()
         unidade = request.POST.get("unidade", "95ª CIPM").strip() or "95ª CIPM"
         telefone = request.POST.get("telefone", "").strip()
@@ -2114,6 +2115,8 @@ def _salvar_usuario(request, usuario=None):
             erros.append("A matrícula deve conter exatamente 8 dígitos.")
         if not pelotao.isdigit() or not 1 <= len(pelotao) <= 2:
             erros.append("Informe o pelotão com 1 ou 2 dígitos.")
+        if not nome_completo:
+            erros.append("O nome completo do policial é obrigatório.")
         if not email:
             erros.append("O e-mail institucional é obrigatório.")
         postos = ["AL SD", "SD", "CB", "SGT", "SUBTEN", "AL OF", "ASP", "TEN", "CAP", "MAJ", "TEN CEL", "CEL"]
@@ -2143,6 +2146,9 @@ def _salvar_usuario(request, usuario=None):
             if usuario is None:
                 usuario = User(username=matricula)
 
+            partes_nome = nome_completo.split()
+            usuario.first_name = partes_nome[0]
+            usuario.last_name = " ".join(partes_nome[1:]) if len(partes_nome) > 1 else ""
             usuario.username = matricula
             usuario.email = email
             usuario.is_active = True
@@ -2236,6 +2242,7 @@ def _salvar_usuario(request, usuario=None):
 
     policial = getattr(usuario, "policial", None) if usuario else None
     dados = {
+        "nome_completo": usuario.get_full_name() if usuario else "",
         "email": getattr(usuario, "email", ""),
         "matricula": getattr(policial, "matricula", getattr(usuario, "username", "") if usuario else ""),
         "pelotao": getattr(policial, "pelotao", ""),
