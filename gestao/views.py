@@ -730,6 +730,8 @@ def analisar_solicitacoes(request):
     comandante = "Comandante" in grupos
     if administrador:
         etapas = ["spo", "subcomandante", "comandante"]
+    elif _usuario_responsavel_spo(request.user) and "spo" not in etapas:
+        etapas.append("spo")
 
     # Carga fixa aparece nesta fila somente para a chefia responsável pela etapa atual.
     carga_fixa_pendente = SolicitacaoCargaFixa.objects.none()
@@ -1081,7 +1083,7 @@ def decidir_abono(request, pk):
         if decisor_comandante or substitui_spo:
             autorizado = True
         elif etapa == "spo":
-            autorizado = _usuario_pode_analisar_unidade(request.user, obj.unidade_origem)
+            autorizado = _usuario_responsavel_spo(request.user) or _usuario_pode_analisar_unidade(request.user, obj.unidade_origem)
         else:
             autorizado = bool(grupos.intersection(_grupos_etapa(etapa)))
         if not autorizado:
@@ -1211,7 +1213,7 @@ def decidir_solicitacao(request, pk):
                 and _prazo_spo_expirado(tramitacao_atual.aceite_em)
             )
             autorizado = decisor_comandante or substitui_spo or (
-                _usuario_pode_analisar_unidade(request.user, obj.unidade_origem)
+                (_usuario_responsavel_spo(request.user) or _usuario_pode_analisar_unidade(request.user, obj.unidade_origem))
                 if etapa == "spo" else bool(grupos.intersection(_grupos_etapa(etapa)))
             )
             if decisor_comandante and tramitacao_atual and tramitacao_atual.exige_aceite and tramitacao_atual.status_aceite != "aceita":
