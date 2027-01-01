@@ -1221,6 +1221,7 @@ def decidir_solicitacao(request, pk):
                 return HttpResponseForbidden("Você não pode analisar esta etapa.")
 
             tipo_normalizado = (obj.tipo or "").strip().casefold()
+            eh_permuta = "permuta" in tipo_normalizado
             encerra_na_spo = tipo_normalizado.startswith("dispensa por apreensão")
 
             if decisao == "autorizar" and (tipo_normalizado == "folga" or tipo_normalizado.startswith("dispensa por apreensão")):
@@ -1250,7 +1251,11 @@ def decidir_solicitacao(request, pk):
                 proxima = "comandante"
             elif etapa == "spo":
                 obj.parecer_spo = ("DEFERIDO: " if decisao == "autorizar" else "INDEFERIDO: ") + parecer
-                proxima = "concluida" if encerra_na_spo else "comandante"
+                proxima = (
+                    "comandante" if eh_permuta
+                    else "concluida" if encerra_na_spo
+                    else "subcomandante"
+                )
             elif etapa == "subcomandante":
                 obj.parecer_subcomandante = parecer
                 proxima = "comandante"
